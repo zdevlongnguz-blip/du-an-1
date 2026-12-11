@@ -167,7 +167,10 @@ class AuthController
         ], 202);
     }
 
-    /** GET chỉ kiểm tra token cho link email; POST mới dùng token để đổi mật khẩu. */
+    /**
+     * GET chỉ kiểm tra token cho link email; POST mới dùng token để đổi mật khẩu.
+     * Đặt lại thành công thì mọi JWT đang dùng của tài khoản bị thu hồi (xem User::resetPasswordWithToken).
+     */
     public function resetPassword(): void
     {
         $method = $_SERVER['REQUEST_METHOD'] ?? '';
@@ -229,7 +232,11 @@ class AuthController
             require PATH_VIEW . 'auth/password_reset_bridge.php';
         }
 
-        /** Đổi mật khẩu cho người dùng đã đăng nhập sau khi xác minh mật khẩu hiện tại. */
+        /**
+         * Đổi mật khẩu cho người dùng đã đăng nhập sau khi xác minh mật khẩu hiện tại.
+         * Thành công thì mọi JWT của tài khoản bị thu hồi (tăng token_version, xem User::changePassword),
+         * kể cả token vừa gửi request này: FE phải xóa phiên và cho người dùng đăng nhập lại.
+         */
     public function changePassword(array $authPayload): void
     {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
@@ -274,9 +281,17 @@ class AuthController
      */
     public function login()
     {
-        $input = json_decode(file_get_contents('php://input'), true) ?? [];
-        $email = trim((string) ($input['email'] ?? ''));
-        $password = (string) ($input['password'] ?? '');
+        $input = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($input) || !is_string($input['email'] ?? null) || !is_string($input['password'] ?? null)) {
+            response_json([
+                'status' => 'error',
+                'message' => 'Email và mật khẩu không được để trống'
+            ], 400);
+            return;
+        }
+
+        $email = trim($input['email']);
+        $password = $input['password'];
 
         if ($email === '' || $password === '') {
             http_response_code(400);
@@ -284,6 +299,23 @@ class AuthController
                 'status' => 'error',
                 'message' => 'Email và mật khẩu không được để trống'
             ], 400);
+            return;
+        }
+
+        if (strlen($email) > 255 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            response_json([
+                'status' => 'error',
+                'message' => 'Email không hợp lệ'
+            ], 422);
+            return;
+        }
+
+        // Cùng quy tắc độ dài với đăng ký: mật khẩu 8-72 byte (FE cũng kiểm tra giống hệt).
+        if (strlen($password) < 8 || strlen($password) > 72) {
+            response_json([
+                'status' => 'error',
+                'message' => 'Email không hợp lệ hoặc mật khẩu phải dài từ 8 đến 72 byte'
+            ], 422);
             return;
         }
 
@@ -302,6 +334,7 @@ class AuthController
             'sub' => $user['id'],
             'email' => $user['email'],
             'role' => $user['role'],
+            'token_version' => (int) ($user['token_version'] ?? 0),
         ]);
 
         response_json([
@@ -317,17 +350,20 @@ class AuthController
     }
 
     /**
-     * API đăng xuất.
-     *
-     * Với JWT stateless, server không lưu token nên logout thực chất là client bỏ
-     * token đi. Hàm này vẫn cố gắng verify token nếu có để đảm bảo request hợp lệ,
-     * sau đó trả về message “logout thành công”.
+     * Thu hồi các JWT hiện tại của user bằng cách tăng token_version trong DB.
+     * Thiếu/sai token hoặc token đã bị thu hồi trả HTTP 401.
      *
      * @return void
      */
     public function logout()
     {
         $payload = requireBearerToken();
+        $userId = filter_var($payload['sub'] ?? null, FILTER_VALIDATE_INT);
+        $tokenVersion = filter_var($payload['token_version'] ?? 0, FILTER_VALIDATE_INT);
+        if ($userId === false || $userId < 1 || $tokenVersion === false || $tokenVersion < 0
+            || !$this->userModel->revokeTokenVersion($userId, $tokenVersion)) {
+            response_json(['status' => 'error', 'message' => 'Token không hợp lệ hoặc đã bị thu hồi'], 401);
+        }
 
         response_json([
             'status' => 'success',
@@ -337,6 +373,36 @@ class AuthController
                 'email' => $payload['email'] ?? null,
                 'role' => $payload['role'] ?? null,
             ]
+        ]);
+    }
+
+    /**
+     * Xác nhận người gọi là admin, dùng cho FE trước khi mở khu quản trị (/admin).
+     *
+     * Việc kiểm tra nằm ở router: AdminMiddleware::requireAdmin() chạy TRƯỚC hàm này
+     * (token hợp lệ, khớp DB: is_active, token_version, role; rồi role phải là admin).
+     * Vào được tới đây nghĩa là đã qua hết, hàm chỉ trả lại thông tin tối thiểu của admin.
+     * Không đọc DB thêm: payload đã được middleware đối chiếu với DB.
+     *
+     * Mã HTTP: 200 là admin; 401 token thiếu/sai/hết hạn/bị thu hồi; 403 không phải admin
+     * (401/403 do middleware trả); 405 nếu không phải GET.
+     *
+     * @param array $authPayload Payload JWT đã được AdminMiddleware xác minh
+     * @return void
+     */
+    public function adminMe(array $authPayload = [])
+    {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
+            response_json(['status' => 'error', 'message' => 'Phương thức không được hỗ trợ'], 405);
+        }
+
+        response_json([
+            'status' => 'success',
+            'user' => [
+                'id' => (int) ($authPayload['sub'] ?? 0),
+                'email' => $authPayload['email'] ?? null,
+                'role' => $authPayload['role'] ?? null,
+            ],
         ]);
     }
 }

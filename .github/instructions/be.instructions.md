@@ -9,7 +9,7 @@ Dự án môn học: PHP MVC thuần + MySQL (PDO). Ưu tiên đơn giản, đú
 ## 1. Phạm vi và nguyên tắc
 - Chỉ sửa `BE/` khi task thuộc BE. Không sửa `FE/` để che lỗi API, không đổi schema/contract ngoài yêu cầu.
 - Trước khi sửa: chạy `git status`, đọc đúng route/controller/model/helper liên quan. Không ghi đè, revert hay format hàng loạt thay đổi chưa commit của người khác.
-- Mỗi file chỉ một owner tại một thời điểm. Vùng ảnh hưởng rộng (cần phân công trước): `routes/index.php`, `configs/helper.php`, `configs/env.php`, `extensions/AuthMiddleware.php`, `models/BaseModel.php`, `models/User.php`.
+- Mỗi file chỉ một owner tại một thời điểm. Vùng ảnh hưởng rộng (cần phân công trước): `routes/index.php`, `configs/helper.php`, `configs/config.php`, `extensions/AuthMiddleware.php`, `models/BaseModel.php`, `models/User.php`.
 - Sửa tối thiểu. Không đổi framework, không thêm dependency (Composer), không tạo tầng kiến trúc mới, không refactor diện rộng nếu task không yêu cầu.
 
 ## 2. Kiến trúc
@@ -18,12 +18,13 @@ Dự án môn học: PHP MVC thuần + MySQL (PDO). Ưu tiên đơn giản, đú
 - Controller xử lý request/response; Model truy cập DB. Model mới kế thừa `BaseModel` và khai báo `protected $table`.
 - Tên action dạng `api-<tên>` (kebab-case). Tên class `PascalCase`, file trùng tên class (autoload dựa vào tên file).
 - Không đổi tên/di chuyển class hoặc action đang được dùng.
+- Mọi method mới hoặc được sửa trong Model/Controller phải khai báo giá trị mặc định cho tất cả tham số; chọn giá trị mặc định an toàn và validate trước khi dùng.
 
-## 3. Cấu hình (`configs/env.php`)
-- `BE/configs/env.php` là nơi cấu hình duy nhất của BE (DB, JWT, SMTP, URL, TTL...) bằng hằng `define(...)`. Dự án môn học nên cho phép giữ giá trị trực tiếp trong file này.
-- Cần cấu hình mới: thêm `define(...)` vào `env.php`, đặt tên IN HOA_SNAKE_CASE, kèm comment tiếng Việt. Không tạo cơ chế cấu hình khác (không thêm `.env` loader, không thêm thư viện).
-- Không đổi giá trị hiện có (DB, JWT_SECRET, SMTP...) trừ khi task yêu cầu rõ.
-- Không in giá trị cấu hình ra response, log hay comment. Không copy secret sang file khác.
+## 3. Cấu hình (`configs/config.php` và `.env`)
+- `BE/configs/config.php` giữ cấu hình không bí mật của BE bằng hằng `define(...)`; `BE/.env` giữ credential và secret (DB credentials, `JWT_SECRET`, SMTP username/password).
+- `.env` không được commit. Cập nhật `.env.example` chỉ với tên biến và giá trị mẫu, không đưa secret thật vào đó.
+- Cấu hình không bí mật mới: thêm `define(...)` vào `config.php`, đặt tên IN HOA_SNAKE_CASE, kèm comment tiếng Việt. Cấu hình nhạy cảm mới: thêm tên biến vào `.env.example` và đọc từ môi trường trong `config.php`.
+- Không in giá trị cấu hình ra response, log hay comment. Không sao chép secret sang tài liệu hoặc mã nguồn được theo dõi.
 
 ## 4. Hợp đồng API (phối hợp bắt buộc với FE)
 - Endpoint là contract công khai. Trước khi thêm/đổi, thống nhất với FE: action, method, query/body, yêu cầu auth, response thành công, lỗi, mã HTTP. Ghi contract vào task/trao đổi nhóm trước khi code.
@@ -34,7 +35,9 @@ Dự án môn học: PHP MVC thuần + MySQL (PDO). Ưu tiên đơn giản, đú
   - Lỗi: `{ "status": "error", "message": "..." }` kèm mã HTTP đúng (400 sai dữ liệu, 401 chưa đăng nhập, 403 không đủ quyền, 404 không có, 405 sai method, 409 trùng, 422 không hợp lệ).
 - Endpoint cũ giữ nguyên shape hiện tại, không "chuẩn hóa" lại.
 - Route cần đăng nhập: gọi `(new AuthMiddleware())->requireAuth()` trong router, truyền payload xuống controller. Lấy user ID/role từ `sub`/`role` trong payload, không tin ID hoặc role do client gửi.
+- Mọi API đọc/ghi dữ liệu riêng của user (ví dụ giỏ hàng, đơn hàng, hóa đơn) bắt buộc gọi `requireAuth()` ở router; API quản trị phải xác minh thêm `role` phù hợp. Chỉ để public khi endpoint được thiết kế công khai.
 - Kiểm tra method (`$_SERVER['REQUEST_METHOD']`) trong controller với endpoint POST/PUT/DELETE.
+- Với endpoint có lọc hoặc phân trang, đọc mặc định, validate query và truyền tham số ngay trong action controller theo mẫu `ProductController::index`; không tách sang helper phân trang chung hoặc dùng cờ khó hiểu. Model nhận tham số có tên rõ ràng và đặt câu truy vấn lọc/phân trang tại method tương ứng.
 
 ## 5. Validate và bảo mật dữ liệu
 - Validate tại ranh giới request: kiểu, định dạng, trường bắt buộc, miền giá trị, độ dài. Chuẩn validate: viết thủ công theo mẫu `AuthController` (`is_array`, `is_string`, `filter_var`, `strlen`). `extensions/Validator.php` hiện chưa được dùng, chỉ dùng khi task yêu cầu.
@@ -48,7 +51,8 @@ Dự án môn học: PHP MVC thuần + MySQL (PDO). Ưu tiên đơn giản, đú
 
 ## 6. Database
 - Đổi schema: tạo migration mới trong `BE/database/migrations/`, tên `YYYYMMDD_<mô_tả>.sql`, viết để chạy lặp được (`IF NOT EXISTS`...). Không sửa migration đã áp dụng.
-- Đồng bộ `create_database.sql` khi schema ban đầu thay đổi (README coi đây là file khởi tạo chính). Dữ liệu mẫu để trong `database/seed/`.
+- Mỗi bảng mới bắt buộc có cả `created_at` và `updated_at`, với giá trị mặc định/cập nhật tự động phù hợp.
+- `create_database.sql` chỉ dùng để khởi tạo database. Khi cập nhật schema đã tồn tại hoặc file này đã được chạy, không sửa file này; luôn thêm migration mới trong `BE/database/migrations/`. Dữ liệu mẫu để trong `database/seed/`.
 - Không chạy lệnh xóa/phá dữ liệu và không chạy trên DB thật nếu chưa được yêu cầu và xác nhận.
 
 ## 7. Hiện trạng đã biết (KHÔNG bắt chước, KHÔNG tự sửa khi không có task riêng)

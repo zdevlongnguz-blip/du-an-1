@@ -2,7 +2,8 @@
 
 <script setup>
 // Import hàm định dạng tiền từ helper
-import { formatPrice } from '@/helpers/formatPrice';
+import { formatPrice } from '@/helpers/format/price';
+import { resolveImageUrl } from '@/helpers/media/imageUrl';
 
 // Khai báo dữ liệu sản phẩm được truyền từ component cha
 const props = defineProps({
@@ -18,8 +19,8 @@ const props = defineProps({
     <div class="product-card">
 
         <!-- Hiển thị hình ảnh sản phẩm -->
-        <img
-            :src="product.image"
+        <img v-if="product.image"
+            :src="resolveImageUrl(product.image)"
             :alt="product.name"
         >
 
@@ -35,7 +36,7 @@ const props = defineProps({
 <style scoped>
 /* CSS chỉ áp dụng trong component này */
 .product-card {
-    border: 1px solid #ddd;
+    border: 1px solid #d9d4ca;
     padding: 10px;
     margin: 10px;
 }

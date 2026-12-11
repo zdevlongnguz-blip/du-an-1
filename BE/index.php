@@ -12,8 +12,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 session_start();
 
 require_once dirname(__DIR__) . '/vendor/autoload.php';
-require_once __DIR__ . '/configs/env.php';
+require_once __DIR__ . '/configs/config.php';
 require_once __DIR__ . '/configs/helper.php';
+// Ghi log mọi API (FE gửi gì, BE trả gì, thành công hay lỗi). Bắt đầu sau khi xử lý OPTIONS ở trên.
+require_once __DIR__ . '/extensions/ApiLogger.php';
+ApiLogger::start();
+register_shutdown_function([ApiLogger::class, 'finish']);
 require_once __DIR__ . '/configs/mail_helper.php';
 // require_once __DIR__ . '/extensions/VipUpload.php';
 
@@ -28,6 +32,8 @@ spl_autoload_register(function ($class) {
     $fileName = "$class.php";
     $fileModel = PATH_MODEL . $fileName;
     $fileController = PATH_CONTROLLER . $fileName;
+    $fileGeminiService = PATH_GEMINI_SERVICE . $fileName;
+    $fileCommentGuardService = PATH_COMMENT_GUARD_SERVICE . $fileName;
 
     //Khai bao them phan Extensions mo rong
     $fileExtension = PATH_EXTENSION . $fileName;
@@ -38,6 +44,10 @@ spl_autoload_register(function ($class) {
         require_once $fileController;
     } else if (is_readable($fileExtension)) {
         require_once $fileExtension;
+    } else if (is_readable($fileGeminiService)) {
+        require_once $fileGeminiService;
+    } else if (is_readable($fileCommentGuardService)) {
+        require_once $fileCommentGuardService;
     }
 });
 

@@ -151,11 +151,16 @@ class User extends BaseModel
         return $stmt->fetchColumn() !== false;
     }
 
-    /** Đổi mật khẩu theo reset token hợp lệ rồi xóa token ngay trong cùng câu lệnh. */
+    /**
+     * Đổi mật khẩu theo reset token hợp lệ rồi xóa token ngay trong cùng câu lệnh.
+     * Đồng thời tăng token_version để THU HỒI mọi JWT đang dùng của tài khoản này (mọi máy bị đăng xuất):
+     * người quên mật khẩu có thể đang bị kẻ khác giữ phiên, đặt lại mật khẩu phải cắt được phiên đó ngay.
+     */
     public function resetPasswordWithToken(string $tokenHash, string $newPassword): bool
     {
         $sql = 'UPDATE `users` SET `password` = :password, `password_reset_token` = NULL, '
-            . '`password_reset_expires_at` = NULL WHERE `password_reset_token` = :token '
+            . '`password_reset_expires_at` = NULL, `token_version` = `token_version` + 1 '
+            . 'WHERE `password_reset_token` = :token '
             . 'AND `password_reset_expires_at` > UTC_TIMESTAMP() AND `is_active` = 1';
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
@@ -166,7 +171,13 @@ class User extends BaseModel
         return $stmt->rowCount() === 1;
     }
 
-    /** Xác minh mật khẩu hiện tại trước khi đổi và vô hiệu hóa reset token cũ. */
+    /**
+     * Xác minh mật khẩu hiện tại trước khi đổi và vô hiệu hóa reset token cũ.
+     * Đồng thời tăng token_version để THU HỒI mọi JWT đang dùng của tài khoản này, KỂ CẢ token của chính
+     * request đang đổi mật khẩu: mọi máy bị đăng xuất, người dùng đăng nhập lại bằng mật khẩu mới.
+     * Lý do: nếu kẻ khác đang giữ phiên (ví dụ quên đăng xuất ở máy lạ), đổi mật khẩu phải cắt được phiên đó ngay,
+     * không để token cũ còn dùng được tới khi hết hạn (JWT_TTL).
+     */
     public function changePassword(int $userId, string $currentPassword, string $newPassword): bool
     {
         $user = $this->find($userId);
@@ -175,7 +186,8 @@ class User extends BaseModel
         }
 
         $sql = 'UPDATE `users` SET `password` = :new_password, `password_reset_token` = NULL, '
-            . '`password_reset_expires_at` = NULL WHERE `id` = :id AND `password` = :current_hash';
+            . '`password_reset_expires_at` = NULL, `token_version` = `token_version` + 1 '
+            . 'WHERE `id` = :id AND `password` = :current_hash';
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
             'new_password' => password_hash($newPassword, PASSWORD_DEFAULT),
@@ -205,5 +217,81 @@ class User extends BaseModel
         unset($user['password']);
 
         return $user;
+    }
+
+    /**
+     * Lấy hồ sơ của tài khoản đang hoạt động theo ID.
+     * Chỉ chọn các cột hồ sơ cần hiển thị; không chọn password, token hay token_version để tránh lộ dữ liệu nhạy cảm.
+     * Cột họ tên, số điện thoại, địa chỉ có thể là NULL nếu user chưa điền (PDO trả về null).
+     *
+     * @param int $userId ID user lấy từ payload JWT (claim sub).
+     * @return array|false Thông tin hồ sơ hoặc false nếu không có tài khoản hoạt động.
+     */
+    public function findProfileById(int $userId = 0)
+    {
+        // Dùng bindValue với PDO::PARAM_INT để ID được coi là số, không bị nối chuỗi vào SQL.
+        $statement = $this->pdo->prepare(
+            'SELECT `id`, `email`, `role`, `name`, `phone`, `address` FROM `users` '
+            . 'WHERE `id` = :id AND `is_active` = 1 LIMIT 1'
+        );
+        $statement->bindValue(':id', $userId, PDO::PARAM_INT);
+        $statement->execute();
+
+        return $statement->fetch(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Cập nhật hồ sơ (họ tên, số điện thoại, địa chỉ) của tài khoản đang hoạt động.
+     * Chỉ ghi 3 cột này; email, role, mật khẩu không bao giờ bị đổi qua hàm này.
+     * Giá trị null nghĩa là xóa trường đó (lưu NULL trong DB). Dữ liệu phải được controller validate trước.
+     *
+     * @param int         $userId  ID user lấy từ payload JWT.
+     * @param string|null $name    Họ tên mới hoặc null.
+     * @param string|null $phone   Số điện thoại mới hoặc null.
+     * @param string|null $address Địa chỉ mới hoặc null.
+     * @return bool True nếu câu lệnh chạy thành công (kể cả khi dữ liệu không đổi).
+     */
+    public function updateProfile(int $userId = 0, ?string $name = null, ?string $phone = null, ?string $address = null): bool
+    {
+        if ($userId < 1) {
+            return false;
+        }
+
+        $statement = $this->pdo->prepare(
+            'UPDATE `users` SET `name` = :name, `phone` = :phone, `address` = :address '
+            . 'WHERE `id` = :id AND `is_active` = 1'
+        );
+        // PARAM_NULL để MySQL lưu NULL thật, không lưu chuỗi rỗng; PARAM_STR cho chuỗi bình thường.
+        $statement->bindValue(':name', $name, $name === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+        $statement->bindValue(':phone', $phone, $phone === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+        $statement->bindValue(':address', $address, $address === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+        $statement->bindValue(':id', $userId, PDO::PARAM_INT);
+
+        // Không dùng rowCount() để kết luận: MySQL trả 0 dòng khi giá trị mới giống hệt giá trị cũ.
+        return $statement->execute();
+    }
+
+    /**
+     * Tăng token_version nếu JWT hiện tại vẫn là phiên bản mới nhất.
+     *
+     * @param int $userId ID user trong JWT.
+     * @param int $tokenVersion Phiên bản token đang dùng.
+     * @return bool True nếu thu hồi được token phiên bản hiện tại.
+     */
+    public function revokeTokenVersion(int $userId = 0, int $tokenVersion = 0): bool
+    {
+        if ($userId < 1 || $tokenVersion < 0) {
+            return false;
+        }
+
+        $statement = $this->pdo->prepare(
+            'UPDATE `users` SET `token_version` = `token_version` + 1 '
+            . 'WHERE `id` = :id AND `token_version` = :token_version AND `is_active` = 1'
+        );
+        $statement->bindValue(':id', $userId, PDO::PARAM_INT);
+        $statement->bindValue(':token_version', $tokenVersion, PDO::PARAM_INT);
+        $statement->execute();
+
+        return $statement->rowCount() === 1;
     }
 }

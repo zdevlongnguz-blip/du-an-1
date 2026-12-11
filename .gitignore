@@ -29,6 +29,9 @@ Thumbs.db
 
 # IDE/editor
 .vscode/
+!.vscode/
+.vscode/*
+!.vscode/mcp.example.json
 .idea/
 *.swp
 *.swo
@@ -44,6 +47,7 @@ FE/.env
 FE/.env.*
 !FE/.env.example
 !FE/.env.production
+!FE/.env.development
 FE/.env.local
 BE/configs/.env
 
@@ -68,3 +72,11 @@ BE/assets/uploads/*
 # Documentation files should stay tracked
 # README.md
 # AUTH_README.md
+
+# MCP config chứa API key cá nhân (Stitch), không commit
+.mcp.json
+
+# Media cá nhân: video bài hát của Louis (BE/assets/fule), file local của Claude Code
+# BE/assets/system/ KHÔNG ignore vì có ảnh avatar trợ lý mà FE cần (fule.webp).
+BE/assets/fule/
+.claude/
