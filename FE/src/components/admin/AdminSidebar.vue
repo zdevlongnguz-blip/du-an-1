@@ -16,7 +16,7 @@ const ADMIN_MENU = [
   { label: 'Danh mục', to: null, ready: false },
   { label: 'Đơn hàng', to: null, ready: false },
   { label: 'Bình luận', to: null, ready: false },
-  { label: 'Banner', to: null, ready: false },
+  { label: 'Banner', to: { name: 'admin-banners' }, ready: true },
 ]
 
 // true nếu mục menu ứng với trang đang mở. Mục không exact thì sáng cho mọi trang có đường dẫn bắt đầu
