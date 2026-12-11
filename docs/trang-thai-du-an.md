@@ -194,6 +194,37 @@ Việc còn treo của ngày 22/11:
 
 Đổi role của tài khoản trong DB thì token cũ bị 401 (role trong token lệch DB) → phải đăng nhập lại.
 
+## Giai đoạn nước rút: 4 trang admin còn lại (rút gọn)
+
+Khu `/admin` mới có Tổng quan và Sản phẩm. 4 mục còn mờ "Sắp có" trong `FE/src/components/admin/AdminSidebar.vue`. Trang admin không cần cầu kỳ nên chỉ làm bản gọn, theo thứ tự dưới đây. BE của cả 4 trang đã có sẵn.
+
+| Thứ tự | Việc | Bản gọn | API BE đã có |
+| --- | --- | --- | --- |
+| 1 | **Danh mục** | Bảng, form thêm/sửa, nút xóa. BE trả 409 (danh mục còn sản phẩm) thì hiện đúng thông báo | `api-admin-category-create/update/delete` |
+| 2 | **Bình luận** | Bảng có lọc "chờ duyệt", nút Duyệt và Xóa. Hiện nhãn AI bằng một cột (`moderation_label`); thiếu thời gian thì bỏ `sentiment`, `toxic_prob` | `api-admin-comments`, `api-admin-comment-approve`, `api-admin-comment-delete` |
+| 3 | **Đơn hàng** | Bảng danh sách và ô chọn đổi trạng thái; bỏ trang chi tiết riêng. Trước khi code phải xem `api-admin-order-update` cho chuyển trạng thái nào và hủy có trả kho không | `api-admin-orders`, `api-admin-order-update` |
+| 4 | **Banner** | Form tiêu đề, nội dung, link CTA, upload ảnh. Làm cuối vì ít ảnh hưởng nhất | `api-admin-banner-create/update/delete` |
+
+Cách làm: copy cấu trúc `AdminProductList.vue` + `AdminTable.vue`. Mỗi trang thêm 2 chỗ: route con trong `router/index.js` và đổi `ready: true` ở sidebar. Hai file này dùng chung nên chỉ một người sửa, người khác gửi đoạn cần thêm. Trạng thái tải / lỗi / rỗng dùng `StateBlock`, giá tiền qua `formatPrice`, không sửa 2 trang đặt hàng.
+
+Hoãn lại, không làm trước khi thi: ẩn cả sản phẩm (`products.status`), lọc theo thuộc tính, đổi thứ tự ảnh slide nguyên tử, hộp xác nhận "Đặt mặc định", router báo lỗi khi trang lazy tải thất bại, sản phẩm gọi `api-admin-product-detail` 3 lần (các mục này vẫn nằm ở "Việc còn treo" bên dưới).
+
+### Phân công (chốt 11/12/2026)
+
+Cách chia: ai ít việc ở các tuần trước thì nhận trang khó hơn; ai nhiều việc thì nhận trang nhẹ và giữ file dùng chung. Long, Vinh, Văn Hoàng không nhận trang trong đợt này. Brief từng người nằm ở `vibecoder/final-task/`.
+
+| Trang | Người làm | Brief |
+| --- | --- | --- |
+| Đơn hàng (khó nhất) | Ngọc Dung, Tôn Đức Long kèm | `vibecoder/final-task/ngocdung.md` |
+| Bình luận | Việt Hoàng | `vibecoder/final-task/viethoang.md` |
+| Banner | Tuấn Anh | `vibecoder/final-task/tuananh.md` |
+| Danh mục (dễ nhất) | Tôn Đức Long, đồng thời gộp `router/index.js`, `AdminSidebar.vue`, `AdminDashboard.vue` | `vibecoder/final-task/tonduclong.md` |
+
+- [ ] Danh mục (Tôn Đức Long)
+- [ ] Bình luận (Việt Hoàng)
+- [ ] Đơn hàng (Ngọc Dung)
+- [ ] Banner (Tuấn Anh)
+
 ## Việc còn treo (chưa làm)
 
 - [ ] **Ẩn cả sản phẩm**: cần cột `products.status` (migration); trang khách, catalog, chatbot phải lọc theo. Hiện sản phẩm đã có đơn không xóa được, mà biến thể mặc định bắt buộc đang bán, nên admin chưa có cách gỡ hẳn sản phẩm khỏi trang khách.
