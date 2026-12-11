@@ -1,0 +1,37 @@
+# Chấm công cuối cùng
+
+Căn cứ: các file trong `vibecoder/` (tuần 2, `week-3/mission-completed/`, `final-task/` và `final-task/mission-completed/`), đối chiếu `git log origin/dev`. Không đọc các file trong `week-3/task/`. Cập nhật lần cuối 2026-12-11, sau khi PR #101 gộp vào `dev`.
+
+## Xếp từ nhiều đến ít việc
+
+| # | Người | Ghi nhận trong vibecoder |
+|---|---|---|
+| 1 | **Long** (admin, BE) | Nhiều nhất. Gồm schema biến thể, giỏ hàng, chat AI "Louis", hồ sơ người dùng, lên đơn nháp, dựng dịch vụ Colab kiểm duyệt bình luận và bộ lọc catalog. Test API bộ lọc đạt 76/76. Nước rút: notebook Colab kiểm duyệt bình luận (PR #96), soạn brief và phân công 4 trang admin (PR #98), duyệt và gộp PR. |
+| 2 | **Vinh** (phó nhóm) | Nhiều. Gồm ProductDetail, trang `AiCheckout`, API hồ sơ, xoay key Gemini, `CommentController` kiểm duyệt AI, bộ tài liệu `docs/chat-ai/` và `docs/binh-luan/`. Không có task nước rút. |
+| 3 | **Tôn Đức Long** | Khá. Tuần 2 có banner slideshow và smoke test 46/46. Tuần 3 có Top 5, khối cùng danh mục, bắt buộc chọn thanh toán và SePay còn 2 phút (cả FE lẫn BE). Nước rút: được giao trang admin Danh mục + gộp file dùng chung, **chưa có báo cáo hoàn thành**. |
+| 4 | **Tuấn Anh** | Trung bình khá. Gồm `profile.js`, `phone.js`, `Profile.vue` và component `StateBlock` (PR #72). Có thêm test API 3 nhóm bằng Thunder Client. Nước rút: **xong** trang admin Banner + làm đẹp banner trang chủ (PR #99, #100); trang `/admin/banners` chưa ai thử trên trình duyệt, mới build pass. |
+| 5 | **Văn Hoàng** | Trung bình. PR #38 ProductDetail (bình luận, giỏ hàng) và FE bộ lọc catalog, trang admin biến thể. Chưa xác nhận `npm run build` cho PR #38. Không có task nước rút. |
+| 6 | **Ngọc Dung** | Trung bình thấp. Không có file tuần 2. Tuần 3 chỉ có 3 file FE nhỏ và checklist test tay. Nước rút: **xong** trang admin Đơn hàng (trang khó nhất trong 4 trang, theo brief) và vá lỗ hổng BE đơn SePay theo chỉ định của admin (PR #101). Có thử trên Chrome thật nhiều ca, nhưng do Claude Code chạy script. |
+| 7 | **Việt Hoàng** | Tuần 2 làm khá: Top 5, Catalog, `ProductCardCatalog`, sửa lỗi thẻ sản phẩm. Tuần 3 chỉ test trình duyệt trang lên đơn nhanh qua ngrok, file ghi rõ "không tính công code". Nước rút: được giao trang admin Bình luận, **chưa có báo cáo hoàn thành**. |
+
+## Nước rút (final-task, giao 11/12/2026)
+
+| Người | Task | Trạng thái (đến 2026-12-11) |
+|---|---|---|
+| Tuấn Anh | Trang admin Banner | Xong, PR #99 + #100 đã gộp. Mới build pass, chưa thử trang admin trên trình duyệt. |
+| Ngọc Dung | Trang admin Đơn hàng | Xong, PR #101 đã gộp. Build pass, thử trên Chrome (Claude chạy): dữ liệu, lỗi + Thử lại, phân trang, 409, hủy đơn hoàn kho, 400px. Thêm sửa BE khóa đơn SePay chưa trả tiền (admin chỉ định). |
+| Tôn Đức Long | Trang admin Danh mục + gộp file dùng chung | Chưa có PR, chưa có báo cáo. |
+| Việt Hoàng | Trang admin Bình luận | Chưa có PR, chưa có báo cáo. |
+
+## Thay đổi thứ hạng so với bản trước
+- **Ngọc Dung từ 7 lên 6**: tuần 2-3 vẫn ít việc, nhưng nước rút làm xong trang khó nhất kèm một bản vá BE có giá trị (tránh mất tiền khách trả SePay).
+- **Tuấn Anh từ 5 lên 4**: thêm trọn trang admin Banner và banner trang chủ.
+- **Việt Hoàng từ 6 xuống 7**: task nước rút chưa xong. Bảng này **tạm thời**: Việt Hoàng và Tôn Đức Long nộp xong thì cần chấm lại.
+
+## Lưu ý khi dùng bảng này
+- Phần nước rút của Ngọc Dung do chính phiên Claude Code này làm và viết báo cáo, nên người chấm nên tự xem lại PR #101 để tránh thiên vị.
+- Số dòng và số file trong vibecoder không phản ánh độ khó. Báo cáo ngắn chưa chắc là việc ít.
+- Nhiều mục là "Ghi công bổ sung" do Claude viết theo lệnh admin Long, nên độ chi tiết phụ thuộc vào ai ghi.
+- Việt Hoàng nói bản báo cáo test đầy đủ nằm ở người thực hiện và admin Long, không có trong repo, nên công test thực tế có thể lớn hơn.
+- Commit có Claude đồng tác giả vẫn tính đủ công, không trừ điểm ai vì dùng vibe code.
+- Nên đối chiếu thêm `git log` theo tác giả và số PR đã merge trước khi chốt.
