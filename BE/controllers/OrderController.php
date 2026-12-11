@@ -623,6 +623,13 @@ class OrderController
         if ($result === 'not_found') {
             response_json(['status' => 'error', 'message' => 'Không tìm thấy đơn hàng'], 404);
         }
+        // Vẫn là 409 như mọi lỗi chuyển trạng thái, chỉ khác câu báo để admin biết phải chờ khách thanh toán.
+        if ($result === 'awaiting_online_payment') {
+            response_json([
+                'status' => 'error',
+                'message' => 'Đơn thanh toán online chưa được thanh toán, chưa thể xác nhận hoặc giao hàng',
+            ], 409);
+        }
         if ($result !== 'ok') {
             response_json(['status' => 'error', 'message' => 'Không thể chuyển đơn sang trạng thái này'], 409);
         }
