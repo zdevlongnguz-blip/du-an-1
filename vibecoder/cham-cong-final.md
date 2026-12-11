@@ -12,7 +12,7 @@ Căn cứ: các file trong `vibecoder/` (tuần 2, `week-3/mission-completed/`, 
 | 4 | **Tuấn Anh** | Trung bình khá. Gồm `profile.js`, `phone.js`, `Profile.vue` và component `StateBlock` (PR #72). Có thêm test API 3 nhóm bằng Thunder Client. Nước rút: **xong** trang admin Banner + làm đẹp banner trang chủ (PR #99, #100); trang `/admin/banners` chưa ai thử trên trình duyệt, mới build pass. |
 | 5 | **Văn Hoàng** | Trung bình. PR #38 ProductDetail (bình luận, giỏ hàng) và FE bộ lọc catalog, trang admin biến thể. Chưa xác nhận `npm run build` cho PR #38. Không có task nước rút. |
 | 6 | **Ngọc Dung** | Trung bình thấp. Không có file tuần 2. Tuần 3 chỉ có 3 file FE nhỏ và checklist test tay. Nước rút: **xong** trang admin Đơn hàng (trang khó nhất trong 4 trang, theo brief) và vá lỗ hổng BE đơn SePay theo chỉ định của admin (PR #101). Có thử trên Chrome thật nhiều ca, nhưng do Claude Code chạy script. |
-| 7 | **Việt Hoàng** | Tuần 2 làm khá: Top 5, Catalog, `ProductCardCatalog`, sửa lỗi thẻ sản phẩm. Tuần 3 chỉ test trình duyệt trang lên đơn nhanh qua ngrok, file ghi rõ "không tính công code". Nước rút: được giao trang admin Bình luận, **chưa có báo cáo hoàn thành**. |
+| 7 | **Việt Hoàng** | Tuần 2 làm khá: Top 5, Catalog, `ProductCardCatalog`, sửa lỗi thẻ sản phẩm. Tuần 3 chỉ test trình duyệt trang lên đơn nhanh qua ngrok, file ghi rõ "không tính công code". Nước rút: **xong** trang admin Bình luận (nhánh `viethoang-final`): lọc chờ duyệt / đã duyệt, duyệt, xóa có xác nhận, hiện nhãn AI; thử trên Chrome thật nhiều ca (duyệt xong khách thấy bình luận, xóa, lỗi + Thử lại, 400px) nhưng **do Claude Code chạy script, không phải Việt Hoàng tự bấm**. Trang nhẹ hơn trang Đơn hàng. |
 
 ## Nước rút (final-task, giao 11/12/2026)
 
@@ -21,12 +21,13 @@ Căn cứ: các file trong `vibecoder/` (tuần 2, `week-3/mission-completed/`, 
 | Tuấn Anh | Trang admin Banner | Xong, PR #99 + #100 đã gộp. Mới build pass, chưa thử trang admin trên trình duyệt. |
 | Ngọc Dung | Trang admin Đơn hàng | Xong, PR #101 đã gộp. Build pass, thử trên Chrome (Claude chạy): dữ liệu, lỗi + Thử lại, phân trang, 409, hủy đơn hoàn kho, 400px. Thêm sửa BE khóa đơn SePay chưa trả tiền (admin chỉ định). |
 | Tôn Đức Long | Trang admin Danh mục + gộp file dùng chung | Chưa có PR, chưa có báo cáo. |
-| Việt Hoàng | Trang admin Bình luận | Chưa có PR, chưa có báo cáo. |
+| Việt Hoàng | Trang admin Bình luận | Xong, nhánh `viethoang-final` (PR chờ gộp), có báo cáo `final-task/mission-completed/viethoang.md`. Build pass, thử trên Chrome (Claude chạy). Chờ Tôn Đức Long gộp route và menu. |
 
 ## Thay đổi thứ hạng so với bản trước
 - **Ngọc Dung từ 7 lên 6**: tuần 2-3 vẫn ít việc, nhưng nước rút làm xong trang khó nhất kèm một bản vá BE có giá trị (tránh mất tiền khách trả SePay).
 - **Tuấn Anh từ 5 lên 4**: thêm trọn trang admin Banner và banner trang chủ.
-- **Việt Hoàng từ 6 xuống 7**: task nước rút chưa xong. Bảng này **tạm thời**: Việt Hoàng và Tôn Đức Long nộp xong thì cần chấm lại.
+- **Việt Hoàng vẫn 7**: task nước rút đã xong, nhưng tuần 3 chỉ có công test, và trang Bình luận nhẹ hơn trang Đơn hàng của Ngọc Dung (kèm bản vá BE). Khoảng cách với hạng 6 nhỏ, người chấm có thể cân nhắc lại.
+- Bảng này vẫn **tạm thời**: Tôn Đức Long (Danh mục + gộp file dùng chung) chưa nộp thì cần chấm lại.
 
 ## Lưu ý khi dùng bảng này
 - Phần nước rút của Ngọc Dung do chính phiên Claude Code này làm và viết báo cáo, nên người chấm nên tự xem lại PR #101 để tránh thiên vị.
