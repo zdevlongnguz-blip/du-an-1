@@ -507,7 +507,8 @@ class Order extends BaseModel
      * @param int $orderId ID đơn hàng.
      * @param string $orderStatus Trạng thái đơn mới.
      * @param string $paymentStatus Trạng thái thanh toán mới.
-     * @return string Kết quả: ok, not_found hoặc invalid_transition.
+     * @return string Kết quả: ok, not_found, invalid_transition hoặc awaiting_online_payment
+     *                (đơn SePay chưa trả tiền mà admin muốn xử lý tiếp).
      */
     public function updateByAdmin(
         int $orderId = 0,
@@ -517,7 +518,7 @@ class Order extends BaseModel
         $this->pdo->beginTransaction();
         try {
             $orderStatement = $this->pdo->prepare(
-                'SELECT `order_status`, `payment_status` FROM `orders` '
+                'SELECT `order_status`, `payment_status`, `payment_method` FROM `orders` '
                 . 'WHERE `id` = :order_id LIMIT 1 FOR UPDATE'
             );
             $orderStatement->bindValue(':order_id', $orderId, PDO::PARAM_INT);
@@ -542,6 +543,17 @@ class Order extends BaseModel
                 || ($orderStatus === 'cancelled' && $paymentStatus === 'paid')) {
                 $this->pdo->rollBack();
                 return 'invalid_transition';
+            }
+
+            // Đơn thanh toán online (SePay) chưa trả tiền thì chỉ được giữ pending hoặc hủy, không được xác nhận/giao.
+            // Vì sao: IPN của SePay (markPaidBySePay) chỉ nhận đơn còn pending, và đơn quá hạn chỉ tự hủy khi còn pending.
+            // Nếu admin xác nhận trước khi khách trả tiền, khách trả xong thì tiền vào mà đơn vẫn "chưa thanh toán",
+            // đơn cũng không tự hủy được nữa. Admin đã tự đối soát được tiền thì gửi kèm payment_status = paid.
+            if ($current['payment_method'] === 'sepay'
+                && $paymentStatus === 'unpaid'
+                && !in_array($orderStatus, ['pending', 'cancelled'], true)) {
+                $this->pdo->rollBack();
+                return 'awaiting_online_payment';
             }
 
             if ($orderStatus === 'cancelled' && $current['order_status'] !== 'cancelled') {

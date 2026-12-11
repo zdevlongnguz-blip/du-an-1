@@ -193,6 +193,12 @@ const routes = [
         name: "admin-banners",
         component: () => import("../views/admin/banners/AdminBannerList.vue"),
       },
+      // Quản lý đơn hàng (/admin/orders): bảng đơn + đổi trạng thái đơn / thanh toán. Cần admin (thừa hưởng từ route cha).
+      {
+        path: "orders",
+        name: "admin-orders",
+        component: () => import("../views/admin/orders/AdminOrderList.vue"),
+      },
     ],
   },
 
