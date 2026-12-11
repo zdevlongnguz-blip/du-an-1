@@ -187,6 +187,12 @@ const routes = [
         name: "admin-product-edit",
         component: () => import("../views/admin/products/AdminProductForm.vue"),
       },
+      // Quản lý banner trang chủ (/admin/banners): bảng + form thêm / sửa / xóa. Cần admin (thừa hưởng từ route cha).
+      {
+        path: "banners",
+        name: "admin-banners",
+        component: () => import("../views/admin/banners/AdminBannerList.vue"),
+      },
     ],
   },
 
