@@ -199,6 +199,18 @@ const routes = [
         name: "admin-orders",
         component: () => import("../views/admin/orders/AdminOrderList.vue"),
       },
+      // Quản lý danh mục sản phẩm (/admin/categories): bảng + form thêm / sửa / xóa. Cần admin (thừa hưởng từ route cha).
+      {
+        path: "categories",
+        name: "admin-categories",
+        component: () => import("../views/admin/categories/AdminCategoryList.vue"),
+      },
+      // Quản lý bình luận (/admin/comments): lọc chờ duyệt / đã duyệt, duyệt, xóa. Cần admin (thừa hưởng từ route cha).
+      {
+        path: "comments",
+        name: "admin-comments",
+        component: () => import("../views/admin/comments/AdminCommentList.vue"),
+      },
     ],
   },
 

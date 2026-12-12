@@ -104,7 +104,8 @@ class CategoryController
     }
 
     /**
-     * Kiểm tra tên và slug danh mục theo giới hạn cột dữ liệu.
+     * Kiểm tra tên và slug danh mục theo giới hạn cột dữ liệu và định dạng slug.
+     * Sai trả 422.
      *
      * @param array $input Dữ liệu JSON nhận từ request.
      * @return array{0: string, 1: string} Tên và slug đã trim.
@@ -117,6 +118,15 @@ class CategoryController
             || trim($name) === '' || strlen(trim($name)) > 255
             || trim($slug) === '' || strlen(trim($slug)) > 255) {
             response_json(['status' => 'error', 'message' => 'Tên hoặc slug danh mục không hợp lệ'], 422);
+        }
+        // Slug nằm trên URL lọc catalog (/catalog?category=<slug>), nên chỉ nhận chữ thường không dấu, số,
+        // nối bằng một dấu "-" (không bắt đầu / kết thúc bằng "-"). Regex này khớp SLUG_PATTERN ở FE
+        // (FE/src/helpers/format/slug.js). Không chặn ở BE thì gọi thẳng API vẫn lưu được slug kiểu "Sai Slug!/?".
+        if (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', trim($slug))) {
+            response_json([
+                'status' => 'error',
+                'message' => 'Slug chỉ gồm chữ thường không dấu, số và dấu "-", ví dụ sap-vuot-toc',
+            ], 422);
         }
 
         return [trim($name), trim($slug)];

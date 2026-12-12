@@ -6,9 +6,9 @@ import { RouterLink } from 'vue-router'
 // Các mục quản trị. api: các API BE đã có sẵn cho mục đó (để người làm task biết dùng gì).
 const SECTIONS = [
   { title: 'Sản phẩm', desc: 'Xem danh sách, tìm kiếm, lọc theo danh mục.', api: 'api-products', to: { name: 'admin-products' }, ready: true },
-  { title: 'Danh mục', desc: 'Quản lý danh mục sản phẩm.', api: 'api-admin-category-*', to: null, ready: false },
+  { title: 'Danh mục', desc: 'Quản lý danh mục sản phẩm.', api: 'api-admin-category-*', to: { name: 'admin-categories' }, ready: true },
   { title: 'Đơn hàng', desc: 'Xem và cập nhật trạng thái đơn.', api: 'api-admin-orders, api-admin-order-update', to: { name: 'admin-orders' }, ready: true },
-  { title: 'Bình luận', desc: 'Duyệt hoặc xóa bình luận.', api: 'api-admin-comment-*', to: null, ready: false },
+  { title: 'Bình luận', desc: 'Duyệt hoặc xóa bình luận.', api: 'api-admin-comment-*', to: { name: 'admin-comments' }, ready: true },
   { title: 'Banner', desc: 'Quản lý banner trang chủ.', api: 'api-admin-banner-*', to: { name: 'admin-banners' }, ready: true },
 ]
 </script>
