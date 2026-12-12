@@ -13,9 +13,9 @@ const router = useRouter()
 const ADMIN_MENU = [
   { label: 'Tổng quan', to: { name: 'admin-dashboard' }, exact: true, ready: true },
   { label: 'Sản phẩm', to: { name: 'admin-products' }, ready: true },
-  { label: 'Danh mục', to: null, ready: false },
+  { label: 'Danh mục', to: { name: 'admin-categories' }, ready: true },
   { label: 'Đơn hàng', to: { name: 'admin-orders' }, ready: true },
-  { label: 'Bình luận', to: null, ready: false },
+  { label: 'Bình luận', to: { name: 'admin-comments' }, ready: true },
   { label: 'Banner', to: { name: 'admin-banners' }, ready: true },
 ]
 
