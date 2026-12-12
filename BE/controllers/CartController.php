@@ -12,7 +12,9 @@ class CartController
 
     /**
      * Lấy giỏ và tổng tiền tạm tính của user hiện tại.
-     * Sai method trả 405; payload JWT sai trả 401.
+     * Query item_ids (không bắt buộc): ID các dòng giỏ khách tick, cách nhau dấu phẩy, ví dụ ?item_ids=12,15.
+     * Có thì chỉ trả các dòng đó và total_amount chỉ tính các dòng đó (trang đặt hàng dùng); không có thì trả cả giỏ.
+     * Sai method trả 405; payload JWT sai trả 401; item_ids sai định dạng trả 422.
      *
      * @param array $authPayload Payload JWT từ middleware.
      * @return void
@@ -24,10 +26,24 @@ class CartController
         }
 
         $userId = $this->getUserId($authPayload);
+
+        $itemIds = null;
+        $rawItemIds = $_GET['item_ids'] ?? null;
+        if ($rawItemIds !== null) {
+            // Tách "12,15" thành ["12", "15"] rồi kiểm tra bằng luật chung với api-order-checkout.
+            $itemIds = is_string($rawItemIds) ? Cart::readItemIds(explode(',', $rawItemIds)) : null;
+            if ($itemIds === null) {
+                response_json([
+                    'status' => 'error',
+                    'message' => 'Danh sách sản phẩm được chọn không hợp lệ (1 đến ' . Cart::MAX_SELECTED_ITEMS . ' món)',
+                ], 422);
+            }
+        }
+
         // Trả lại kho của đơn SePay quá hạn trước khi đọc giỏ, để stock trả về là số thật còn bán được
         // (tránh trang đặt hàng báo "Kho chỉ còn N" và khóa nút oan).
         Order::releaseExpiredStock();
-        response_json(['status' => 'success', 'cart' => $this->cart->getByUserId($userId)]);
+        response_json(['status' => 'success', 'cart' => $this->cart->getByUserId($userId, $itemIds)]);
     }
 
     /**

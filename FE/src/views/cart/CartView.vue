@@ -1,5 +1,6 @@
 <script setup>
-// Trang giỏ hàng của user đã đăng nhập: xem, đổi số lượng và xóa từng phiên bản sản phẩm.
+// Trang giỏ hàng của user đã đăng nhập: xem, đổi số lượng, xóa từng phiên bản sản phẩm
+// và tick chọn món muốn thanh toán (mặc định tick hết).
 // Giá, tồn kho và tổng tiền do BE tính; FE chỉ hiển thị và gửi yêu cầu.
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -14,9 +15,8 @@ import StateBlock from '@/components/StateBlock.vue'
 
 const { showToast } = useToast()
 
-// Danh sách dòng hàng và tổng tiền tạm tính lấy từ api-cart.
+// Danh sách dòng hàng lấy từ api-cart. Tạm tính hiển thị là của các dòng đã tick (selectedTotal bên dưới).
 const items = ref([])
-const totalAmount = ref('0.00')
 const loading = ref(true)
 const loadError = ref('')
 // ID dòng đang gửi cập nhật hoặc xóa; null khi không có yêu cầu nào đang chạy.
@@ -26,6 +26,52 @@ const failedImageIds = ref([])
 
 const hasItems = computed(() => items.value.length > 0)
 const availableCount = computed(() => items.value.filter((item) => item.is_available).length)
+
+// ID các dòng khách đã BỎ tick. Lưu danh sách bỏ chọn (thay vì danh sách chọn) để mặc định mọi dòng đều được tick,
+// kể cả dòng mới xuất hiện sau khi tải lại giỏ. Chỉ lưu trên trang này: tải lại trang thì về tick hết.
+const deselectedIds = ref([])
+
+// Dòng có tick được không: chỉ dòng còn bán, còn hàng mới chọn để thanh toán được.
+function isSelectable(item) {
+  return item.is_available
+}
+
+function isSelected(item) {
+  return isSelectable(item) && !deselectedIds.value.includes(item.id)
+}
+
+// computed: các dòng đang được tick, tự tính lại khi khách tick/bỏ tick hoặc giỏ thay đổi.
+const selectedItems = computed(() => items.value.filter(isSelected))
+
+// computed: tất cả dòng mua được đều đang tick, dùng cho ô "Chọn tất cả".
+const allSelected = computed(() => availableCount.value > 0 && selectedItems.value.length === availableCount.value)
+
+// computed: tạm tính của các dòng đã tick. Cộng theo đơn vị xu (số nguyên) để không bị sai số số thập phân;
+// line_total do BE tính sẵn. Tổng chính xác cuối cùng vẫn do BE tính lại ở trang đặt hàng.
+const selectedTotal = computed(() => {
+  const cents = selectedItems.value.reduce((sum, item) => sum + Math.round(Number(item.line_total) * 100), 0)
+  return cents / 100
+})
+
+// Đường dẫn trang đặt hàng kèm danh sách dòng đã tick, ví dụ /checkout?items=12,15.
+// Tick hết thì không gửi items (giữ đúng luồng đặt cả giỏ như trước).
+const checkoutLink = computed(() => {
+  if (allSelected.value) return { name: 'checkout' }
+  return { name: 'checkout', query: { items: selectedItems.value.map((item) => item.id).join(',') } }
+})
+
+// Khách tick / bỏ tick một dòng.
+function toggleItem(item) {
+  if (!isSelectable(item)) return
+  deselectedIds.value = isSelected(item)
+    ? [...deselectedIds.value, item.id]
+    : deselectedIds.value.filter((id) => id !== item.id)
+}
+
+// Ô "Chọn tất cả": đang tick hết thì bỏ hết, ngược lại tick hết.
+function toggleAll() {
+  deselectedIds.value = allSelected.value ? items.value.filter(isSelectable).map((item) => item.id) : []
+}
 
 // Ảnh của dòng: ưu tiên ảnh riêng của biến thể khách đang mua (variant_image), chưa có thì dùng ảnh sản phẩm (image).
 // Không có ảnh nào hoặc file lỗi thì trả về chuỗi rỗng để hiện ô "SB".
@@ -41,8 +87,10 @@ function markImageFailed(item) {
 // Áp dụng dữ liệu giỏ do BE trả về để giao diện luôn khớp với DB.
 function applyCart(cart) {
   items.value = cart?.items ?? []
-  totalAmount.value = cart?.total_amount ?? '0.00'
   setCartCountFromItems(items.value)
+  // Bỏ ID của dòng đã bị xóa khỏi danh sách bỏ tick, để danh sách không phình dần.
+  const currentIds = items.value.map((item) => item.id)
+  deselectedIds.value = deselectedIds.value.filter((id) => currentIds.includes(id))
 }
 
 // silent: làm mới giỏ sau lỗi tồn kho mà không bật trạng thái loading toàn trang.
@@ -179,6 +227,17 @@ onMounted(() => {
       <!-- Có hàng: danh sách bên trái (8 cột), tóm tắt bên phải (4 cột). -->
       <div class="cart-layout">
         <section class="cart-list" aria-label="Danh sách sản phẩm trong giỏ">
+          <!-- Ô "Chọn tất cả": tick / bỏ tick mọi phiên bản đang bán và còn hàng. -->
+          <label class="cart-select-all">
+            <input
+              type="checkbox"
+              :checked="allSelected"
+              :disabled="availableCount === 0"
+              @change="toggleAll"
+            />
+            <span>Chọn tất cả ({{ selectedItems.length }}/{{ availableCount }})</span>
+          </label>
+
           <!-- Hàng tiêu đề cột, chỉ hiện trên màn hình rộng. -->
           <div class="cart-list-head" aria-hidden="true">
             <span>Sản phẩm</span>
@@ -187,7 +246,16 @@ onMounted(() => {
           </div>
 
           <ul class="cart-items">
-            <li v-for="item in items" :key="item.id" class="cart-item">
+            <li v-for="item in items" :key="item.id" class="cart-item" :class="{ 'is-unselected': !isSelected(item) }">
+              <!-- Ô tick chọn dòng này để thanh toán. Phiên bản hết hàng / ngừng bán không tick được. -->
+              <input
+                type="checkbox"
+                class="cart-item-check"
+                :checked="isSelected(item)"
+                :disabled="!isSelectable(item)"
+                :aria-label="`Chọn ${item.product_name} để thanh toán`"
+                @change="toggleItem(item)"
+              />
               <div class="cart-thumb">
                 <img
                   v-if="itemImageSrc(item)"
@@ -281,14 +349,19 @@ onMounted(() => {
             <span>Số sản phẩm</span>
             <span>{{ availableCount }}/{{ items.length }} có thể mua</span>
           </div>
+          <div class="cart-summary-row">
+            <span>Đã chọn</span>
+            <span>{{ selectedItems.length }} phiên bản</span>
+          </div>
           <div class="cart-summary-total">
             <span>Tạm tính</span>
-            <strong>{{ formatPrice(Number(totalAmount)) }}</strong>
+            <strong>{{ formatPrice(selectedTotal) }}</strong>
           </div>
-          <p class="cart-summary-note">Tổng chỉ tính các phiên bản đang bán và còn hàng.</p>
+          <p class="cart-summary-note">Tổng chỉ tính các phiên bản đã chọn, đang bán và còn hàng.</p>
 
-          <RouterLink v-if="availableCount > 0" class="cart-btn cart-btn--primary cart-btn--block" to="/checkout">
-            Thanh toán
+          <!-- Nút thanh toán mang theo danh sách dòng đã tick sang trang đặt hàng; chưa tick dòng nào thì khóa nút. -->
+          <RouterLink v-if="selectedItems.length > 0" class="cart-btn cart-btn--primary cart-btn--block" :to="checkoutLink">
+            Thanh toán ({{ selectedItems.length }})
           </RouterLink>
           <button v-else type="button" class="cart-btn cart-btn--primary cart-btn--block" disabled>Thanh toán</button>
         </aside>
@@ -431,10 +504,39 @@ onMounted(() => {
   list-style: none;
 }
 
-/* Mỗi dòng giỏ hàng là một thẻ trắng: ảnh | thông tin | số lượng | thành tiền. */
+/* Ô "Chọn tất cả" phía trên danh sách. */
+.cart-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #131e2a;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Ô tick dùng màu đồng theo bảng màu Stitch. */
+.cart-select-all input,
+.cart-item-check {
+  width: 18px;
+  height: 18px;
+  accent-color: #b8893e;
+  cursor: pointer;
+}
+
+.cart-item-check:disabled {
+  cursor: not-allowed;
+}
+
+/* Dòng không được chọn: làm mờ để khách thấy món này không nằm trong lần thanh toán. */
+.cart-item.is-unselected {
+  opacity: 0.6;
+}
+
+/* Mỗi dòng giỏ hàng là một thẻ trắng: ô tick | ảnh | thông tin | số lượng | thành tiền. */
 .cart-item {
   display: grid;
-  grid-template-columns: 88px minmax(0, 1fr) 190px 120px;
+  grid-template-columns: 18px 88px minmax(0, 1fr) 190px 120px;
   align-items: center;
   gap: 12px 16px;
   padding: 14px 16px;
@@ -716,7 +818,7 @@ onMounted(() => {
   }
 
   .cart-item {
-    grid-template-columns: 72px minmax(0, 1fr);
+    grid-template-columns: 18px 72px minmax(0, 1fr);
   }
 
   .cart-thumb {

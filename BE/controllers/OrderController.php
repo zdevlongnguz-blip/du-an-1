@@ -20,6 +20,9 @@ class OrderController
      * Body: recipient_name, recipient_phone, shipping_address và payment_method bắt buộc ('cod' hoặc 'sepay', thiếu thì 422).
      * expected_total (không bắt buộc): tổng tiền khách đang thấy trên trang, dùng để phát hiện giá đã đổi.
      * Không gửi thì không đối chiếu (giữ tương thích với FE cũ).
+     * cart_item_ids (không bắt buộc): mảng ID dòng giỏ khách đã tick, ví dụ [12, 15]. Chỉ đặt và chỉ xóa khỏi giỏ
+     * các dòng này. Không gửi thì đặt cả giỏ như trước. Mảng rỗng, ID không phải số nguyên dương, trùng nhau
+     * hoặc quá Cart::MAX_SELECTED_ITEMS phần tử trả 422; dòng đã tick không còn trong giỏ trả 409.
      * Sai method trả 405, thông tin giao hàng hoặc phương thức thanh toán sai trả 400/422, giỏ rỗng trả 422,
      * thiếu hàng trả 409, giá đã đổi trả 409 (kèm total_amount mới).
      *
@@ -65,11 +68,26 @@ class OrderController
 
         $expectedTotal = $this->readExpectedTotal($input);
 
+        // Dòng giỏ khách tick để thanh toán. Không gửi (null) = cả giỏ, giữ tương thích FE cũ.
+        $cartItemIds = null;
+        if (array_key_exists('cart_item_ids', $input) && $input['cart_item_ids'] !== null) {
+            $cartItemIds = Cart::readItemIds($input['cart_item_ids']);
+            if ($cartItemIds === null) {
+                response_json([
+                    'status' => 'error',
+                    'message' => 'Danh sách sản phẩm được chọn không hợp lệ (1 đến ' . Cart::MAX_SELECTED_ITEMS . ' món)',
+                ], 422);
+            }
+        }
+
         $result = $this->order->checkout(
-            $userId, $recipientName, $recipientPhone, $shippingAddress, $paymentMethod, $expectedTotal
+            $userId, $recipientName, $recipientPhone, $shippingAddress, $paymentMethod, $expectedTotal, $cartItemIds
         );
         if (($result['status'] ?? '') === 'empty_cart') {
             response_json(['status' => 'error', 'message' => 'Giỏ hàng đang trống'], 422);
+        }
+        if (($result['status'] ?? '') === 'cart_changed') {
+            response_json(['status' => 'error', 'message' => 'Giỏ hàng vừa thay đổi, vui lòng kiểm tra lại các sản phẩm đã chọn'], 409);
         }
         if (($result['status'] ?? '') === 'stock_unavailable') {
             response_json(['status' => 'error', 'message' => 'Tồn kho đã thay đổi, vui lòng kiểm tra lại giỏ hàng'], 409);

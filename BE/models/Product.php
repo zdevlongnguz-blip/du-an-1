@@ -9,11 +9,15 @@ class Product extends BaseModel
     // Quy tắc xếp hạng CHUNG cho trang catalog và trợ lý AI (cùng gọi getFiltered):
     // 1. Còn hàng trước (in_stock: view tính 1 nếu có ít nhất 1 biến thể đang bán còn kho) - khách và trợ lý
     //    thấy hàng mua được trước, trợ lý chỉ lấy 5 sản phẩm đầu nên không bị lấp đầy bởi hàng hết.
-    // 2. Rồi theo kiểu khách chọn: created_at (mới nhất / cũ nhất).
-    // 3. Cùng thời điểm thì theo id, để thứ tự luôn cố định giữa các trang (phân trang không lặp / sót sản phẩm).
+    // 2. Rồi theo kiểu khách chọn: created_at (mới nhất / cũ nhất) hoặc giá (thấp đến cao / cao đến thấp).
+    //    Giá dùng min_final_price: giá thấp nhất của các phiên bản đang bán, chính là giá "Từ ..." trên thẻ sản phẩm.
+    //    Sản phẩm chưa có phiên bản đang bán (giá NULL) luôn xếp cuối: "IS NULL" cho 0 (có giá) trước 1 (không giá).
+    // 3. Cùng giá trị thì theo id, để thứ tự luôn cố định giữa các trang (phân trang không lặp / sót sản phẩm).
     const CATALOG_SORT_SQL = [
         'newest' => '`products`.`in_stock` DESC, `products`.`created_at` DESC, `products`.`id` DESC',
         'oldest' => '`products`.`in_stock` DESC, `products`.`created_at` ASC, `products`.`id` ASC',
+        'price_asc' => '`products`.`in_stock` DESC, `products`.`min_final_price` IS NULL, `products`.`min_final_price` ASC, `products`.`id` ASC',
+        'price_desc' => '`products`.`in_stock` DESC, `products`.`min_final_price` IS NULL, `products`.`min_final_price` DESC, `products`.`id` DESC',
     ];
 
     /**

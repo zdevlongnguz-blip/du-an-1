@@ -2,8 +2,9 @@
 // Trang đặt hàng: xem giỏ, nhập thông tin nhận hàng, chọn COD hoặc thanh toán online qua SePay.
 // Bố cục theo màn "Thông tin giao hàng & đặt hàng" của Stitch, dựng bằng style/breakpoint của dự án (xem trang Giỏ hàng).
 // Gọi api-cart (giỏ), api-order-checkout (tạo đơn) và api-order-payment (chuyển sang SePay khi chọn online).
+// Trang giỏ có thể gửi kèm ?items=12,15 (các dòng khách tick): khi đó chỉ hiện và chỉ đặt các dòng đó.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import api from '@/helpers/api/client'
 import { refreshCartCount } from '@/helpers/cart/cartCount'
 import { formatPrice } from '@/helpers/format/price'
@@ -14,6 +15,11 @@ import { showToast } from '@/helpers/ui/toast'
 import OrderPanel from '@/components/orders/OrderPanel.vue'
 
 const router = useRouter()
+const route = useRoute()
+
+// computed: chuỗi ID các dòng giỏ khách đã tick ở trang giỏ (?items=12,15). Rỗng = đặt cả giỏ như trước.
+// Không tự kiểm tra định dạng ở FE: BE kiểm tra và trả 422 kèm câu báo lỗi nếu sai.
+const selectedItemIds = computed(() => (typeof route.query.items === 'string' ? route.query.items.trim() : ''))
 
 // Giỏ hàng và trạng thái tải từ API; lỗi được tách riêng với giỏ rỗng.
 const cart = ref(null)
@@ -56,7 +62,9 @@ async function loadCart() {
   cartError.value = ''
 
   try {
-    const response = await api.get('/?action=api-cart')
+    // item_ids: chỉ lấy các dòng khách đã tick, total_amount cũng chỉ tính các dòng đó (BE tính).
+    const params = selectedItemIds.value ? { item_ids: selectedItemIds.value } : {}
+    const response = await api.get('/?action=api-cart', { params })
     if (response.data?.status !== 'success' || !Array.isArray(response.data?.cart?.items)) {
       throw new Error('Dữ liệu giỏ hàng trả về không hợp lệ.')
     }
@@ -131,6 +139,8 @@ async function submitCheckout() {
       // Tổng tiền khách đang thấy (chuỗi do api-cart trả, ví dụ "1449000.00"). BE chỉ dùng để phát hiện giá vừa đổi
       // trong lúc khách ở trang này (trả 409), không dùng để tính tiền.
       expected_total: cart.value?.total_amount ?? null,
+      // Chỉ đặt các dòng khách đã tick ở giỏ (mảng số). Không có thì BE đặt cả giỏ như trước.
+      ...(selectedItemIds.value ? { cart_item_ids: selectedItemIds.value.split(',').map(Number) } : {}),
     })
     const orderId = response.data?.order?.id
     if (response.data?.status !== 'success' || !orderId) {
@@ -138,7 +148,7 @@ async function submitCheckout() {
     }
 
     createdOrder.value = { id: orderId, paymentMethod: paymentMethod.value }
-    // Giỏ đã được BE làm rỗng: cập nhật số lượng trên thanh điều hướng và giỏ trên trang.
+    // BE đã xóa khỏi giỏ các dòng vừa đặt (dòng không tick vẫn còn): cập nhật số lượng trên thanh điều hướng và giỏ trên trang.
     refreshCartCount()
     await loadCart()
 

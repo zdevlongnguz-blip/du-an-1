@@ -4,13 +4,46 @@ class Cart extends BaseModel
 {
     protected $table = 'carts';
 
+    // Số dòng giỏ tối đa được tick trong một lần thanh toán (đủ rộng cho giỏ thật, chặn danh sách ID quá dài).
+    const MAX_SELECTED_ITEMS = 50;
+
+    /**
+     * Kiểm tra danh sách ID dòng giỏ khách tick (dùng chung cho api-cart và api-order-checkout).
+     * Hợp lệ khi là mảng 1..MAX_SELECTED_ITEMS phần tử, mỗi phần tử là số nguyên dương, không trùng.
+     * Nhận số (12) hoặc chuỗi chữ số ("12") vì ID đọc từ URL luôn là chuỗi.
+     *
+     * @param mixed $rawIds Giá trị gốc từ body JSON hoặc query đã tách dấu phẩy.
+     * @return array|null Mảng ID kiểu int nếu hợp lệ, null nếu sai.
+     */
+    public static function readItemIds($rawIds = null): ?array
+    {
+        if (!is_array($rawIds) || $rawIds === [] || count($rawIds) > self::MAX_SELECTED_ITEMS) {
+            return null;
+        }
+
+        $ids = [];
+        foreach ($rawIds as $rawId) {
+            // ctype_digit: chuỗi chỉ gồm chữ số 0-9 (loại "1.5", "-3", "abc"). is_int loại true/false, 1.5.
+            $isIntLike = is_int($rawId) || (is_string($rawId) && ctype_digit($rawId));
+            $id = $isIntLike ? (int) $rawId : 0;
+            if ($id < 1 || isset($ids[$id])) {
+                return null;
+            }
+            $ids[$id] = $id;
+        }
+
+        return array_values($ids);
+    }
+
     /**
      * Lấy giỏ hàng của user; chưa có giỏ thì trả danh sách rỗng.
      *
      * @param int $userId ID user lấy từ JWT.
-     * @return array Danh sách item và tổng tiền tạm tính.
+     * @param array|null $itemIds Chỉ lấy các dòng giỏ có ID trong danh sách (khách tick để thanh toán), đã kiểm tra
+     *                            bằng readItemIds. null = cả giỏ. ID không thuộc giỏ của user thì bị bỏ qua.
+     * @return array Danh sách item và tổng tiền tạm tính (chỉ tính các dòng được trả về).
      */
-    public function getByUserId(int $userId = 0): array
+    public function getByUserId(int $userId = 0, ?array $itemIds = null): array
     {
         if ($userId < 1) {
             return ['items' => [], 'total_amount' => '0.00'];
@@ -27,6 +60,19 @@ class Cart extends BaseModel
             return ['items' => [], 'total_amount' => '0.00'];
         }
 
+        // Lọc theo các dòng khách tick: mỗi ID một tham số :item_N, bind kiểu số (không nối chuỗi vào SQL).
+        // Luôn kèm điều kiện cart_id của chính user, nên ID của giỏ người khác không bao giờ lọt vào.
+        $selectedSql = '';
+        $selectedParams = [];
+        if ($itemIds !== null) {
+            foreach (array_values($itemIds) as $index => $itemId) {
+                $selectedParams[':item_' . $index] = (int) $itemId;
+            }
+            $selectedSql = $selectedParams === []
+                ? ' AND 1 = 0'
+                : ' AND `cart_items`.`id` IN (' . implode(', ', array_keys($selectedParams)) . ')';
+        }
+
         // image: ảnh sản phẩm (giữ nguyên như cũ). variant_image: ảnh riêng của biến thể trong giỏ (NULL = chưa có,
         // FE dùng image thay thế). Giá và tồn kho lấy từ đúng biến thể trong giỏ.
         $itemsStatement = $this->pdo->prepare(
@@ -41,9 +87,12 @@ class Cart extends BaseModel
             . 'FROM `cart_items` '
             . 'INNER JOIN `product_variants` ON `product_variants`.`id` = `cart_items`.`variant_id` '
             . 'INNER JOIN `products` ON `products`.`id` = `product_variants`.`product_id` '
-            . 'WHERE `cart_items`.`cart_id` = :cart_id ORDER BY `cart_items`.`id` ASC'
+            . 'WHERE `cart_items`.`cart_id` = :cart_id' . $selectedSql . ' ORDER BY `cart_items`.`id` ASC'
         );
         $itemsStatement->bindValue(':cart_id', (int) $cartId, PDO::PARAM_INT);
+        foreach ($selectedParams as $name => $value) {
+            $itemsStatement->bindValue($name, $value, PDO::PARAM_INT);
+        }
         $itemsStatement->execute();
         $items = $itemsStatement->fetchAll(PDO::FETCH_ASSOC);
 
