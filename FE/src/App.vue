@@ -76,9 +76,6 @@ onMounted(() => {
               to="/catalog"
               :aria-current="route.path === '/catalog' ? 'page' : undefined"
             >Sản phẩm</router-link>
-            <span class="site-nav-placeholder">Dịch vụ</span>
-            <span class="site-nav-placeholder">Barber</span>
-            <span class="site-nav-placeholder">Đặt lịch</span>
           </div>
 
           <div class="site-nav-account">
@@ -168,9 +165,6 @@ onMounted(() => {
                 to="/catalog"
                 :aria-current="route.path === '/catalog' ? 'page' : undefined"
               >Sản phẩm</router-link>
-              <span class="site-mobile-link site-nav-placeholder">Dịch vụ</span>
-              <span class="site-mobile-link site-nav-placeholder">Barber</span>
-              <span class="site-mobile-link site-nav-placeholder">Đặt lịch</span>
             </div>
             <div class="site-mobile-account">
               <template v-if="!checkAuth">
