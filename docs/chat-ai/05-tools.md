@@ -37,7 +37,9 @@ Mọi tham số đều không bắt buộc, kết hợp được với nhau:
 | `hold` | integer | Độ giữ nếp: 1 = nhẹ, 2 = trung bình, 3 = mạnh |
 | `shine` | integer | Độ bóng: 0 = không bóng (mờ), 1 = bóng nhẹ, 2 = bóng vừa, 3 = bóng cao |
 | `tags` | string[] | Tối đa 5 đặc điểm (loại tóc, kiểu tóc, dung tích, mùi hương), phải khớp tất cả |
-| `sort` | `newest` \| `oldest` | Mặc định mới nhất |
+| `sort` | `newest` \| `oldest` \| `price_asc` \| `price_desc` | Mặc định mới nhất; `price_asc` / `price_desc` xếp theo giá thấp nhất của sản phẩm (`price_from`) |
+
+Không có sản phẩm nào khớp: kết quả có thêm `suggested_best_seller` (1 sản phẩm bán chạy nhất, ưu tiên còn hàng, lấy từ `Product::getTop('sales')`) để Louis giới thiệu như gợi ý thay thế. Khách hỏi loại hàng shop không bán, prompt vẫn bắt gọi tool với keyword là loại đó để có gợi ý này.
 
 Tham số sai (hold ngoài thang, danh mục không có, giá âm, quá 5 tag...) thì `CatalogFilter` ném `InvalidArgumentException`; `Gemini::runTool` gửi câu báo lỗi cho AI để nó tự sửa và gọi lại.
 

@@ -522,3 +522,26 @@ Header xác thực khi cần: `Authorization: Bearer <JWT>` (token thật không
 - **Thanh toán với SePay thật:** IPN được giả lập bằng curl theo đúng định dạng tài liệu SePay (header `X-Secret-Key`, `notification_type: ORDER_PAID`, `order_status: CAPTURED`), chưa test IPN do SePay gửi thật qua ngrok. Nhánh "SePay báo CAPTURED" của `api-order-payment-verify` chưa chạy với giao dịch thật vì cần hoàn tất thanh toán trên cổng sandbox; nhánh "SePay chưa có đơn (404)" đã test với SePay sandbox thật. Cần bạn thanh toán thử một đơn qua ngrok để xác nhận trọn vòng.
 - **Chưa phủ (có chủ đích):** happy path của đăng ký, xác minh email, quên và đặt lại mật khẩu (gửi email thật), `api-logout` hợp lệ (thu hồi mọi phiên của tài khoản), upload banner kèm ảnh, token hết hạn. Chưa có endpoint quản trị nhiều biến thể (form admin chỉ tạo và sửa biến thể mặc định).
 - **Tác dụng phụ để lại trong DB:** các đơn ID 25, 26, 27, 28, 29, 30, 31 của lần chạy cuối ở trạng thái `cancelled`, trừ đơn đã thanh toán nêu bên dưới (API không cho xóa đơn); các lần chạy trước đó cũng để lại đơn `cancelled` tương tự. Sản phẩm test đã được xóa bằng API. Còn một đơn ĐÃ THANH TOÁN (ID 29, mua sản phẩm test đã xóa) vì đơn đã paid không hủy được; đơn này giữ snapshot tên/giá và không ảnh hưởng tồn kho thật. `view_count` của một số sản phẩm tăng do gọi `api-product-detail`. Giỏ hàng của admin đã rỗng; giỏ của user không bị thay đổi.
+
+## Bổ sung 12/12/2026: tick chọn món trong giỏ và sắp xếp theo giá
+
+Contract mới (giữ tương thích, không gửi thì chạy như cũ):
+- `GET api-cart&item_ids=12,15`: chỉ trả các dòng giỏ đó, `total_amount` chỉ tính các dòng đó. Sai định dạng / trùng / quá 50 → 422.
+- `POST api-order-checkout` nhận thêm `cart_item_ids: [12, 15]`: chỉ đặt và chỉ xóa khỏi giỏ các dòng này. Sai → 422; dòng đã tick không còn trong giỏ → 409.
+- `api-products` / `api-product-filters`: `sort` thêm `price_asc`, `price_desc`.
+
+Chạy bằng script Node (Claude Code), tài khoản admin, DB local:
+
+| Method | Action | Ca | Mong đợi | Thực tế | Kết quả |
+|---|---|---|---|---|---|
+| GET | `api-product-filters` | `filters.sorts` có 4 kiểu (thêm 2 kiểu giá) | 4 | 4 | PASS |
+| GET | `api-products`&sort=price_asc | Giá tăng dần (hàng còn kho) | tăng dần | 250000 → 900000 | PASS |
+| GET | `api-products`&sort=price_desc | Giá giảm dần | giảm dần | 900000 → 250000 | PASS |
+| GET | `api-products`&sort=price | Sort sai | 400 | 400 | PASS |
+| GET | `api-cart`&item_ids=<1 dòng> | Chỉ 1 dòng, tổng = thành tiền dòng đó | 200 | 200 | PASS |
+| GET | `api-cart`&item_ids=abc / rỗng / 1,1 / 0 / 1.5 | Sai định dạng | 422 | 422 (5 ca) | PASS |
+| GET | `api-cart`&item_ids=<dòng giỏ user khác> | Bị bỏ qua | 200, 0 dòng | 200, 0 dòng | PASS |
+| POST | `api-order-checkout` | cart_item_ids rỗng / trùng / không phải mảng / số âm | 422 | 422 (4 ca) | PASS |
+| POST | `api-order-checkout` | cart_item_ids dòng không có | 409 | 409 | PASS |
+| POST | `api-order-checkout` | 1 dòng có + 1 dòng không có, không tạo đơn | 409 | 409 | PASS |
+| POST | `api-order-checkout` | Chỉ đặt dòng đã tick, dòng còn lại ở giỏ | 201 | 201 | PASS |

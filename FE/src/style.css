@@ -131,7 +131,6 @@ a {
 }
 
 /* Menu header theo Stitch: chữ in hoa nhỏ, giãn chữ, màu kem nhạt. */
-.site-nav-placeholder,
 .site-nav-link {
   color: #d9d4ca;
   font-size: 12px;
@@ -142,11 +141,6 @@ a {
 
 .site-nav-link:hover {
   color: #ffffff;
-}
-
-.site-nav-placeholder {
-  color: #8d99a8;
-  cursor: default;
 }
 
 .site-nav-account {
@@ -369,7 +363,7 @@ a {
 
 /*
   Hover/focus menu mobile: nền sáng nhẹ + vạch đồng bên trái.
-  Chỉ áp cho thẻ <a> (router-link) chưa được chọn; mục placeholder là <span> nên không đổi.
+  Chỉ áp cho thẻ <a> (router-link) chưa được chọn; mục đang được chọn giữ nguyên kiểu riêng.
 */
 a.site-mobile-link:not([aria-current='page']):hover,
 a.site-mobile-link:not([aria-current='page']):focus-visible {

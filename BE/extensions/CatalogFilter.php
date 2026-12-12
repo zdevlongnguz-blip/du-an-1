@@ -15,7 +15,7 @@
  * - hold:      độ giữ nếp 1-3 (VariantAttributes::HOLD_LEVELS)
  * - shine:     độ bóng 0-3 (VariantAttributes::SHINE_LEVELS)
  * - tags:      tối đa 5 tag, mỗi tag tối đa 50 ký tự, so khớp LIKE trong products.metadata (phải khớp TẤT CẢ tag)
- * - sort:      newest (mới nhất, mặc định) | oldest (cũ nhất)
+ * - sort:      newest (mới nhất, mặc định) | oldest (cũ nhất) | price_asc (giá thấp đến cao) | price_desc (giá cao đến thấp)
  *
  * Lỗi: ném InvalidArgumentException với câu tiếng Việt dễ hiểu. Controller đổi thành HTTP 400;
  * tool AI để nguyên exception để Gemini nhận được câu báo lỗi và tự sửa tham số.
@@ -28,6 +28,8 @@ class CatalogFilter
     const SORTS = [
         'newest' => 'Mới nhất',
         'oldest' => 'Cũ nhất',
+        'price_asc' => 'Giá thấp đến cao',
+        'price_desc' => 'Giá cao đến thấp',
     ];
 
     const MAX_SEARCH_LENGTH = 100;

@@ -89,7 +89,8 @@ class GeminiToolSearchProduct extends GeminiTool
                 'sort' => [
                     'type' => 'string',
                     'enum' => array_keys(CatalogFilter::SORTS),
-                    'description' => 'newest = mới nhất (mặc định), oldest = cũ nhất.',
+                    'description' => 'newest = mới nhất (mặc định), oldest = cũ nhất, '
+                        . 'price_asc = giá thấp đến cao (khách hỏi rẻ nhất), price_desc = giá cao đến thấp (khách hỏi đắt nhất, cao cấp nhất).',
                 ],
             ],
         ];
@@ -103,7 +104,8 @@ class GeminiToolSearchProduct extends GeminiTool
      *
      * @param array $args    Tham số Gemini gửi lên (xem parameters())
      * @param array $context Ngữ cảnh server (không dùng, vì tool này là tra cứu công khai)
-     * @return array ['total_found', 'applied_filters', 'products', 'message'?] kèm lệnh mở trang (Gemini::ACTION_KEY)
+     * @return array ['total_found', 'applied_filters', 'products', 'message'?, 'suggested_best_seller'?]
+     *               kèm lệnh mở trang (Gemini::ACTION_KEY)
      * @throws InvalidArgumentException Khi tham số sai kiểu, ngoài miền giá trị hoặc danh mục không có
      */
     public function execute($args = [], $context = [])
@@ -149,6 +151,10 @@ class GeminiToolSearchProduct extends GeminiTool
         // Không có kết quả là kết quả hợp lệ, không phải lỗi. Gửi thông báo rõ để Gemini nói lại với khách.
         // Mở trang danh sách KHÔNG lọc để khách tự xem các sản phẩm khác.
         if ($rows === []) {
+            // Gợi ý thay thế: 1 sản phẩm bán chạy nhất toàn shop (Product::getTop xếp theo sales_count),
+            // để khách không về tay trắng. Ưu tiên sản phẩm còn hàng; shop chưa có sản phẩm nào thì bỏ qua.
+            $bestSeller = $this->pickBestSeller($product);
+
             return [
                 'total_found' => 0,
                 'applied_filters' => $applied,
@@ -156,7 +162,9 @@ class GeminiToolSearchProduct extends GeminiTool
                 // Nhắc AI thử lại đúng cách trước khi kết luận "không có", vì lỗi hay gặp là keyword quá dài hoặc sai chính tả.
                 'message' => 'Không có sản phẩm nào khớp. Nếu chưa thử lại: bỏ category, hoặc rút keyword còn phần đặc trưng nhất '
                     . '(1-2 từ, đúng chính tả, thử có dấu / không dấu) rồi gọi lại (tối đa 2 lần). Đã thử mà vẫn không có thì báo khách '
-                    . 'cửa hàng hiện chưa có sản phẩm như vậy và gợi ý nới bớt điều kiện.',
+                    . 'cửa hàng hiện chưa có sản phẩm như vậy, giới thiệu 1 sản phẩm bán chạy trong suggested_best_seller '
+                    . '(nói rõ đây là gợi ý thay thế) và gợi ý nới bớt điều kiện.',
+                'suggested_best_seller' => $bestSeller,
                 Gemini::ACTION_KEY => $this->navigateAction('catalog'),
             ];
         }
@@ -202,6 +210,42 @@ class GeminiToolSearchProduct extends GeminiTool
             'applied_filters' => $applied,
             'products' => $products,
             Gemini::ACTION_KEY => $action,
+        ];
+    }
+
+    /**
+     * Chọn 1 sản phẩm bán chạy để gợi ý khi không tìm thấy sản phẩm nào khớp.
+     * Lấy top bán chạy (Product::getTop, tối đa 5), ưu tiên sản phẩm còn hàng; không có sản phẩm còn hàng
+     * thì lấy sản phẩm đứng đầu. Chỉ trả các cột AI cần để giới thiệu.
+     *
+     * @param Product|null $product Model sản phẩm đang dùng (null thì tự tạo)
+     * @return array|null ['name', 'code', 'category', 'price_from', 'price_to', 'sales_count', 'in_stock'];
+     *                    null nếu cửa hàng chưa có sản phẩm nào
+     */
+    private function pickBestSeller($product = null)
+    {
+        $product = $product instanceof Product ? $product : new Product();
+        $top = $product->getTop('sales');
+        if ($top === []) {
+            return null;
+        }
+
+        $chosen = $top[0];
+        foreach ($top as $row) {
+            if ((bool)($row['in_stock'] ?? false)) {
+                $chosen = $row;
+                break;
+            }
+        }
+
+        return [
+            'name' => $chosen['name'],
+            'code' => $chosen['code'],
+            'category' => $chosen['category_name'],
+            'price_from' => $chosen['min_final_price'] === null ? null : (float)$chosen['min_final_price'],
+            'price_to' => $chosen['max_final_price'] === null ? null : (float)$chosen['max_final_price'],
+            'sales_count' => (int)($chosen['sales_count'] ?? 0),
+            'in_stock' => (bool)($chosen['in_stock'] ?? false),
         ];
     }
 

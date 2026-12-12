@@ -97,12 +97,14 @@ async function handleClearHistory() {
 }
 
 // Gợi ý mặc định khi chưa có câu trả lời nào, hoặc khi AI không sinh gợi ý.
-// Mỗi chip ứng với một việc trợ lý làm được: hát (tool fule_sing), xem 1 sản phẩm (tool search_product),
-// lên đơn nháp cho 1 phiên bản cụ thể (search_product rồi create_order_draft).
+// Mỗi chip ứng với một việc trợ lý làm được: hỏi hàng bán chạy (search_product, AI so theo sales_count),
+// tư vấn theo bộ lọc + sắp xếp giá (search_product với hold và sort = price_asc), lọc theo giá (max_price),
+// và hát (tool fule_sing).
 const DEFAULT_SUGGESTIONS = [
+  'Sản phẩm nào bán chạy nhất?',
+  'Sáp giữ nếp mạnh, xếp giá từ thấp đến cao',
+  'Pomade dưới 500 nghìn',
   'Hát 1 bài đi anh Fule',
-  'Tôi muốn xem sản phẩm "Vinh Râu"',
-  'Tôi muốn mua sáp Hanz de Fuko phiên bản Hũ 113 gam',
 ]
 
 // computed: lấy gợi ý của câu trả lời mới nhất (AI sinh theo ngữ cảnh), không có thì dùng gợi ý mặc định.

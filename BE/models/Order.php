@@ -21,7 +21,11 @@ class Order extends BaseModel
      * @param string $paymentMethod Phương thức thanh toán: 'cod' (khi nhận hàng) hoặc 'sepay' (online); giá trị khác coi là 'cod'.
      * @param string|null $expectedTotal Tổng tiền khách đã thấy trên trang (chuỗi số), null = không đối chiếu.
      *                                   Khác tổng tính lại (giá vừa đổi) thì không tạo đơn, trả price_changed.
-     * @return array Kết quả ok/order_id/total_amount, empty_cart, stock_unavailable hoặc price_changed (kèm total_amount mới).
+     * @param array|null $cartItemIds ID các dòng giỏ khách đã tick để thanh toán (đã validate ở controller).
+     *                                null = đặt cả giỏ như trước. Chỉ các dòng này bị xóa khỏi giỏ sau khi đặt,
+     *                                các dòng không tick vẫn nằm lại trong giỏ.
+     * @return array Kết quả ok/order_id/total_amount, empty_cart, stock_unavailable, price_changed (kèm total_amount mới)
+     *               hoặc cart_changed (một dòng đã tick không còn trong giỏ, ví dụ vừa xóa ở tab khác).
      */
     public function checkout(
         int $userId = 0,
@@ -29,7 +33,8 @@ class Order extends BaseModel
         string $recipientPhone = '',
         string $shippingAddress = '',
         string $paymentMethod = 'cod',
-        ?string $expectedTotal = null
+        ?string $expectedTotal = null,
+        ?array $cartItemIds = null
     ): array {
         if ($userId < 1) {
             return ['status' => 'invalid_user'];
@@ -54,27 +59,41 @@ class Order extends BaseModel
                 return ['status' => 'empty_cart'];
             }
 
+            // Khách chỉ tick một phần giỏ: thêm điều kiện "id IN (...)". Mỗi ID là một tham số :item_0, :item_1...
+            // (bind riêng từng số, không nối chuỗi vào SQL) để chống SQL injection.
+            [$selectedSql, $selectedParams] = $this->buildCartItemFilter($cartItemIds);
+
             // Giá và tồn kho nằm ở product_variants; products chỉ cho tên và id sản phẩm.
             // FOR UPDATE khóa các dòng này đến hết transaction để hai đơn cùng lúc không đặt trùng hàng.
             // Sắp xếp theo ID biến thể để mọi giao dịch khóa theo cùng thứ tự, tránh deadlock
             // (hai giao dịch chờ nhau mãi).
             $itemsStatement = $this->pdo->prepare(
-                'SELECT `cart_items`.`variant_id`, `cart_items`.`quantity`, '
+                'SELECT `cart_items`.`id` AS `cart_item_id`, `cart_items`.`variant_id`, `cart_items`.`quantity`, '
                 . '`product_variants`.`product_id`, `product_variants`.`sku`, `product_variants`.`variant_name`, '
                 . '`product_variants`.`final_price`, `product_variants`.`stock`, `product_variants`.`is_active`, '
                 . '`products`.`name` '
                 . 'FROM `cart_items` '
                 . 'INNER JOIN `product_variants` ON `product_variants`.`id` = `cart_items`.`variant_id` '
                 . 'INNER JOIN `products` ON `products`.`id` = `product_variants`.`product_id` '
-                . 'WHERE `cart_items`.`cart_id` = :cart_id ORDER BY `cart_items`.`variant_id` ASC FOR UPDATE'
+                . 'WHERE `cart_items`.`cart_id` = :cart_id' . $selectedSql
+                . ' ORDER BY `cart_items`.`variant_id` ASC FOR UPDATE'
             );
             $itemsStatement->bindValue(':cart_id', (int) $cartId, PDO::PARAM_INT);
+            foreach ($selectedParams as $name => $value) {
+                $itemsStatement->bindValue($name, $value, PDO::PARAM_INT);
+            }
             $itemsStatement->execute();
             $items = $itemsStatement->fetchAll(PDO::FETCH_ASSOC);
 
             if ($items === []) {
                 $this->pdo->rollBack();
-                return ['status' => 'empty_cart'];
+                // Có tick mà không dòng nào còn trong giỏ: giỏ đã đổi (xóa ở tab khác), không phải giỏ trống.
+                return ['status' => $cartItemIds === null ? 'empty_cart' : 'cart_changed'];
+            }
+            // Thiếu dòng nào trong số đã tick thì không đặt đơn thiếu món sau lưng khách; báo để khách xem lại giỏ.
+            if ($cartItemIds !== null && count($items) !== count($cartItemIds)) {
+                $this->pdo->rollBack();
+                return ['status' => 'cart_changed'];
             }
 
             $totalCents = 0;
@@ -111,10 +130,14 @@ class Order extends BaseModel
                 return ['status' => 'stock_unavailable'];
             }
 
+            // Chỉ xóa khỏi giỏ các dòng vừa đặt; dòng khách không tick vẫn giữ lại cho lần mua sau.
             $clearCartStatement = $this->pdo->prepare(
-                'DELETE FROM `cart_items` WHERE `cart_id` = :cart_id'
+                'DELETE FROM `cart_items` WHERE `cart_id` = :cart_id' . $selectedSql
             );
             $clearCartStatement->bindValue(':cart_id', (int) $cartId, PDO::PARAM_INT);
+            foreach ($selectedParams as $name => $value) {
+                $clearCartStatement->bindValue($name, $value, PDO::PARAM_INT);
+            }
             $clearCartStatement->execute();
             $this->pdo->commit();
 
@@ -129,6 +152,34 @@ class Order extends BaseModel
             }
             throw $exception;
         }
+    }
+
+    /**
+     * Dựng điều kiện lọc các dòng giỏ khách đã tick: " AND `cart_items`.`id` IN (:item_0, :item_1, ...)".
+     * Mỗi ID một tham số riêng để bind kiểu số, không nối giá trị vào SQL.
+     *
+     * @param array|null $cartItemIds Danh sách ID dòng giỏ (số nguyên dương); null = không lọc (cả giỏ).
+     * @return array [chuỗi SQL thêm vào sau WHERE, mảng tham số ':item_N' => ID]
+     */
+    private function buildCartItemFilter(?array $cartItemIds = null): array
+    {
+        if ($cartItemIds === null) {
+            return ['', []];
+        }
+
+        $placeholders = [];
+        $params = [];
+        foreach (array_values($cartItemIds) as $index => $cartItemId) {
+            $name = ':item_' . $index;
+            $placeholders[] = $name;
+            $params[$name] = (int) $cartItemId;
+        }
+        // Mảng rỗng: "IN ()" là lỗi SQL, nên dùng điều kiện luôn sai để không lấy dòng nào.
+        if ($placeholders === []) {
+            return [' AND 1 = 0', []];
+        }
+
+        return [' AND `cart_items`.`id` IN (' . implode(', ', $placeholders) . ')', $params];
     }
 
     /**
