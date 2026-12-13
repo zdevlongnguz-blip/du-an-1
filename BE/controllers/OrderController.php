@@ -698,6 +698,53 @@ class OrderController
     }
 
     /**
+     * Admin (hoặc Agent nội bộ dùng token admin) gửi mail báo tình trạng đơn cho khách.
+     * Query: id = ID đơn. Body JSON (không bắt buộc): note = lời nhắn thêm, tối đa 500 ký tự.
+     * Trạng thái trong mail luôn đọc từ DB, không nhận từ client, nên mail không thể sai lệch với đơn thật.
+     * Sai method trả 405, id sai trả 400, note sai trả 422, không có đơn trả 404,
+     * khách không còn tài khoản hoạt động trả 409, gửi SMTP lỗi trả 503.
+     *
+     * @param array $authPayload Payload JWT từ AdminMiddleware.
+     * @return void
+     */
+    public function adminNotify(array $authPayload = []): void
+    {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            response_json(['status' => 'error', 'message' => 'Phương thức không được hỗ trợ'], 405);
+        }
+        $this->requireAdmin($authPayload);
+        $orderId = $this->getOrderId();
+
+        // Body có thể rỗng (không có lời nhắn); nếu có thì phải là JSON object.
+        $rawBody = file_get_contents('php://input');
+        $input = trim((string) $rawBody) === '' ? [] : json_decode($rawBody, true);
+        $note = $input['note'] ?? '';
+        if (!is_array($input) || !is_string($note) || mb_strlen($note) > 500) {
+            response_json(['status' => 'error', 'message' => 'Lời nhắn không hợp lệ (tối đa 500 ký tự)'], 422);
+        }
+
+        $invoice = $this->order->getInvoice($orderId, 0, true);
+        if ($invoice === null) {
+            response_json(['status' => 'error', 'message' => 'Không tìm thấy đơn hàng'], 404);
+        }
+
+        // Email lấy từ tài khoản chủ đơn trong DB, không nhận từ client để Agent không gửi mail tới địa chỉ tùy ý.
+        $customer = (new User())->findProfileById((int) $invoice['order']['user_id']);
+        if (!$customer) {
+            response_json(['status' => 'error', 'message' => 'Khách hàng không còn tài khoản hoạt động để nhận mail'], 409);
+        }
+
+        try {
+            send_order_status_email($customer['email'], $invoice['order'], $invoice['items'], trim($note));
+        } catch (Throwable $exception) {
+            error_log('Order status email failed: ' . $exception->getMessage());
+            response_json(['status' => 'error', 'message' => 'Không thể gửi email. Vui lòng thử lại sau.'], 503);
+        }
+
+        response_json(['status' => 'success', 'message' => 'Đã gửi mail báo tình trạng đơn hàng']);
+    }
+
+    /**
      * Lấy user ID từ claim `sub` đã được middleware xác minh.
      *
      * @param array $authPayload Payload JWT đã xác minh.

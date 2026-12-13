@@ -312,6 +312,12 @@ switch ($action) {
         (new OrderController)->adminUpdate($authPayload);
         break;
 
+    // API admin gửi mail báo tình trạng đơn cho khách (POST, cần admin); Agent nội bộ gọi bằng token admin.
+    case 'api-admin-order-notify':
+        $authPayload = (new AdminMiddleware())->requireAdmin();
+        (new OrderController)->adminNotify($authPayload);
+        break;
+
     // --- Sản phẩm ---
 
     // API admin lấy chi tiết sản phẩm theo id cho form sửa (mọi biến thể, album; không tăng lượt xem); yêu cầu role admin.
