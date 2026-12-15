@@ -19,8 +19,8 @@ const PER_PAGE = 10
 
 // Các giá trị BE chấp nhận (khớp ENUM trong DB). Nhãn tiếng Việt lấy từ helpers/orders/orderLabels.js.
 // FE chỉ liệt kê đủ lựa chọn, KHÔNG tự đoán luật chuyển trạng thái: chuyển sai thì BE trả 409 và trang hiện thông báo của BE.
-const ORDER_STATUSES = ['pending', 'confirmed', 'shipping', 'delivered', 'cancelled']
-const PAYMENT_STATUSES = ['unpaid', 'paid']
+const ORDER_STATUSES = ['pending', 'confirmed', 'shipping', 'delivered', 'cancelled', 'returned']
+const PAYMENT_STATUSES = ['unpaid', 'paid', 'refunded']
 
 // Cột của bảng. Cột có slot #cell-<key> bên dưới thì tự vẽ, còn lại in thẳng giá trị.
 const columns = [
@@ -107,11 +107,21 @@ async function saveOrder(order) {
     const ok = window.confirm(`Hủy đơn #${order.id}? Đơn đã hủy không đổi lại được; hàng sẽ được trả về kho.`)
     if (!ok) return
   }
+  const body = { order_status: draft.order_status, payment_status: draft.payment_status }
+  // Trả hàng (đơn đã giao -> returned): BE bắt buộc gửi restock = true/false, vì hàng khách trả
+  // (đã mở nắp, hỏng) chưa chắc bán lại được. Hỏi 2 bước: xác nhận trả hàng, rồi chọn có nhập lại kho không.
+  if (draft.order_status === 'returned' && order.order_status !== 'returned') {
+    const ok = window.confirm(`Ghi nhận khách đã trả lại toàn bộ đơn #${order.id}? Thao tác này không đổi lại được.`)
+    if (!ok) return
+    body.restock = window.confirm(
+      'Hàng trả về còn bán được không?\nOK = nhập lại kho. Cancel = KHÔNG nhập kho (hàng hỏng hoặc đã mở).'
+    )
+  }
   savingId.value = order.id
   try {
     const response = await api.put(
       '/?action=api-admin-order-update',
-      { order_status: draft.order_status, payment_status: draft.payment_status },
+      body,
       { params: { id: order.id } }
     )
     showToast(response.data?.message || 'Đã cập nhật đơn hàng.', 'success')

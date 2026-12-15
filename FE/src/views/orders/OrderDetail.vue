@@ -199,9 +199,16 @@ watch(() => route.params.id, loadInvoice)
             </div>
           </div>
 
-          <!-- Đơn đã hủy không có tiến trình, chỉ báo trạng thái. -->
+          <!-- Đơn đã hủy hoặc đã trả hàng không có tiến trình, chỉ báo trạng thái và tình trạng hoàn tiền. -->
           <div v-if="order.order_status === 'cancelled'" class="alert alert-danger mb-0 mt-4" role="status">
-            Đơn hàng này đã được hủy. Hàng đã được hoàn lại kho.
+            Đơn hàng này đã được hủy.
+            <template v-if="order.payment_status === 'paid'"> Cửa hàng sẽ hoàn lại tiền cho bạn.</template>
+            <template v-else-if="order.payment_status === 'refunded'"> Cửa hàng đã hoàn tiền cho bạn.</template>
+          </div>
+          <div v-else-if="order.order_status === 'returned'" class="alert alert-secondary mb-0 mt-4" role="status">
+            Cửa hàng đã nhận lại hàng bạn trả.
+            <template v-if="order.payment_status === 'paid'"> Tiền sẽ được hoàn lại cho bạn.</template>
+            <template v-else-if="order.payment_status === 'refunded'"> Cửa hàng đã hoàn tiền cho bạn.</template>
           </div>
 
           <!-- Tiến trình xử lý đơn: 4 bước, bước đã qua tô vàng, bước hiện tại có viền sáng. -->

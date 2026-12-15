@@ -132,7 +132,7 @@ onMounted(() => loadOrders())
       <!-- Danh sách đơn: mỗi đơn là một thẻ gồm thanh thông tin, nội dung và khối tóm tắt có hành động. -->
       <ul class="list-unstyled orders-list">
         <li v-for="order in orders" :key="order.id">
-          <OrderPanel tag="article" class="order-item" :class="{ 'order-item--cancelled': order.order_status === 'cancelled' }">
+          <OrderPanel tag="article" class="order-item" :class="{ 'order-item--cancelled': ['cancelled', 'returned'].includes(order.order_status) }">
             <!-- Thanh thông tin: mã đơn, ngày đặt và các huy hiệu trạng thái. -->
             <header class="order-item__meta">
               <div class="order-item__id">

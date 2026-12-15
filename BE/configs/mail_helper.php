@@ -146,8 +146,9 @@ function send_order_status_email(
         'shipping' => 'Đang giao hàng',
         'delivered' => 'Đã giao thành công',
         'cancelled' => 'Đã hủy',
+        'returned' => 'Đã trả hàng',
     ];
-    $paymentStatusLabels = ['unpaid' => 'Chưa thanh toán', 'paid' => 'Đã thanh toán'];
+    $paymentStatusLabels = ['unpaid' => 'Chưa thanh toán', 'paid' => 'Đã thanh toán', 'refunded' => 'Đã hoàn tiền'];
     // Màu huy hiệu (nền, chữ) theo trạng thái đơn để khách nhìn là biết tình trạng.
     $statusColors = [
         'pending' => ['#fff4d6', '#8a5a00'],
@@ -155,6 +156,7 @@ function send_order_status_email(
         'shipping' => ['#e0efff', '#174f70'],
         'delivered' => ['#dff5e6', '#1d6b3a'],
         'cancelled' => ['#fde4e4', '#a12a2a'],
+        'returned' => ['#eef1f4', '#526170'],
     ];
     [$badgeBg, $badgeText] = $statusColors[$order['order_status'] ?? ''] ?? ['#eef1f4', '#526170'];
     $escape = static fn ($value): string => htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');

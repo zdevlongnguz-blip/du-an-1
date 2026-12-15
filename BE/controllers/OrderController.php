@@ -611,7 +611,10 @@ class OrderController
 
     /**
      * Admin cập nhật trạng thái vận chuyển và thanh toán của đơn.
-     * Sai dữ liệu trả 400/422; không có đơn trả 404; chuyển trạng thái sai trả 409.
+     * Body: order_status, payment_status (bắt buộc cả hai). restock (boolean): bắt buộc khi chuyển đơn đã giao
+     * sang returned (true = nhập lại kho hàng trả về, false = không nhập); các trường hợp khác bỏ qua.
+     * Luật chuyển trạng thái nằm ở Order::updateByAdmin.
+     * Sai dữ liệu trả 400/422 (kể cả trả hàng mà thiếu restock); không có đơn trả 404; chuyển trạng thái sai trả 409.
      *
      * @param array $authPayload Payload JWT từ middleware.
      * @return void
@@ -630,14 +633,21 @@ class OrderController
             response_json(['status' => 'error', 'message' => 'Trạng thái đơn hàng không hợp lệ'], 400);
         }
 
-        $orderStatuses = ['pending', 'confirmed', 'shipping', 'delivered', 'cancelled'];
-        $paymentStatuses = ['unpaid', 'paid'];
+        $orderStatuses = ['pending', 'confirmed', 'shipping', 'delivered', 'cancelled', 'returned'];
+        $paymentStatuses = ['unpaid', 'paid', 'refunded'];
         if (!in_array($input['order_status'], $orderStatuses, true)
             || !in_array($input['payment_status'], $paymentStatuses, true)) {
             response_json(['status' => 'error', 'message' => 'Trạng thái đơn hàng không hợp lệ'], 422);
         }
 
-        $result = $this->order->updateByAdmin($orderId, $input['order_status'], $input['payment_status']);
+        // restock không bắt buộc ở đây (chỉ cần khi trả hàng, model mới biết đơn đang ở trạng thái nào);
+        // nhưng đã gửi thì phải đúng kiểu true/false, không nhận "1", "yes"...
+        $restock = $input['restock'] ?? null;
+        if ($restock !== null && !is_bool($restock)) {
+            response_json(['status' => 'error', 'message' => 'Giá trị nhập lại kho (restock) phải là true hoặc false'], 422);
+        }
+
+        $result = $this->order->updateByAdmin($orderId, $input['order_status'], $input['payment_status'], $restock);
         if ($result === 'not_found') {
             response_json(['status' => 'error', 'message' => 'Không tìm thấy đơn hàng'], 404);
         }
@@ -647,6 +657,12 @@ class OrderController
                 'status' => 'error',
                 'message' => 'Đơn thanh toán online chưa được thanh toán, chưa thể xác nhận hoặc giao hàng',
             ], 409);
+        }
+        if ($result === 'restock_required') {
+            response_json([
+                'status' => 'error',
+                'message' => 'Trả hàng cần chọn có nhập lại kho hay không (restock: true hoặc false)',
+            ], 422);
         }
         if ($result !== 'ok') {
             response_json(['status' => 'error', 'message' => 'Không thể chuyển đơn sang trạng thái này'], 409);
