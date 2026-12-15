@@ -611,7 +611,10 @@ class OrderController
 
     /**
      * Admin cập nhật trạng thái vận chuyển và thanh toán của đơn.
-     * Sai dữ liệu trả 400/422; không có đơn trả 404; chuyển trạng thái sai trả 409.
+     * Body: order_status, payment_status (bắt buộc cả hai). restock (boolean): bắt buộc khi chuyển đơn đã giao
+     * sang returned (true = nhập lại kho hàng trả về, false = không nhập); các trường hợp khác bỏ qua.
+     * Luật chuyển trạng thái nằm ở Order::updateByAdmin.
+     * Sai dữ liệu trả 400/422 (kể cả trả hàng mà thiếu restock); không có đơn trả 404; chuyển trạng thái sai trả 409.
      *
      * @param array $authPayload Payload JWT từ middleware.
      * @return void
@@ -630,14 +633,21 @@ class OrderController
             response_json(['status' => 'error', 'message' => 'Trạng thái đơn hàng không hợp lệ'], 400);
         }
 
-        $orderStatuses = ['pending', 'confirmed', 'shipping', 'delivered', 'cancelled'];
-        $paymentStatuses = ['unpaid', 'paid'];
+        $orderStatuses = ['pending', 'confirmed', 'shipping', 'delivered', 'cancelled', 'returned'];
+        $paymentStatuses = ['unpaid', 'paid', 'refunded'];
         if (!in_array($input['order_status'], $orderStatuses, true)
             || !in_array($input['payment_status'], $paymentStatuses, true)) {
             response_json(['status' => 'error', 'message' => 'Trạng thái đơn hàng không hợp lệ'], 422);
         }
 
-        $result = $this->order->updateByAdmin($orderId, $input['order_status'], $input['payment_status']);
+        // restock không bắt buộc ở đây (chỉ cần khi trả hàng, model mới biết đơn đang ở trạng thái nào);
+        // nhưng đã gửi thì phải đúng kiểu true/false, không nhận "1", "yes"...
+        $restock = $input['restock'] ?? null;
+        if ($restock !== null && !is_bool($restock)) {
+            response_json(['status' => 'error', 'message' => 'Giá trị nhập lại kho (restock) phải là true hoặc false'], 422);
+        }
+
+        $result = $this->order->updateByAdmin($orderId, $input['order_status'], $input['payment_status'], $restock);
         if ($result === 'not_found') {
             response_json(['status' => 'error', 'message' => 'Không tìm thấy đơn hàng'], 404);
         }
@@ -647,6 +657,12 @@ class OrderController
                 'status' => 'error',
                 'message' => 'Đơn thanh toán online chưa được thanh toán, chưa thể xác nhận hoặc giao hàng',
             ], 409);
+        }
+        if ($result === 'restock_required') {
+            response_json([
+                'status' => 'error',
+                'message' => 'Trả hàng cần chọn có nhập lại kho hay không (restock: true hoặc false)',
+            ], 422);
         }
         if ($result !== 'ok') {
             response_json(['status' => 'error', 'message' => 'Không thể chuyển đơn sang trạng thái này'], 409);
@@ -695,6 +711,78 @@ class OrderController
                 . 'đ, quý khách vui lòng kiểm tra lại trước khi đặt.',
             'total_amount' => $totalAmount,
         ], 409);
+    }
+
+    /**
+     * Admin (hoặc dịch vụ ngoài dùng token admin) xem chi tiết một đơn bất kỳ.
+     * Query: id = ID đơn. Response cùng dạng api-order-invoice: { status, invoice: { order, items } }.
+     * Chỉ đọc dữ liệu: không chạy tự hủy đơn quá hạn như api-order-invoice, nên gọi nhiều lần cũng không đổi gì.
+     * Sai method trả 405, id sai trả 400, không có đơn trả 404.
+     *
+     * @param array $authPayload Payload JWT từ AdminMiddleware.
+     * @return void
+     */
+    public function adminDetail(array $authPayload = []): void
+    {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
+            response_json(['status' => 'error', 'message' => 'Phương thức không được hỗ trợ'], 405);
+        }
+        $this->requireAdmin($authPayload);
+
+        // Tham số true = admin, được xem đơn của mọi khách (userId 0 bị bỏ qua).
+        $invoice = $this->order->getInvoice($this->getOrderId(), 0, true);
+        if ($invoice === null) {
+            response_json(['status' => 'error', 'message' => 'Không tìm thấy đơn hàng'], 404);
+        }
+
+        response_json(['status' => 'success', 'invoice' => $invoice]);
+    }
+
+    /**
+     * Admin (hoặc Agent nội bộ dùng token admin) gửi mail báo tình trạng đơn cho khách.
+     * Query: id = ID đơn. Body JSON (không bắt buộc): note = lời nhắn thêm, tối đa 500 ký tự.
+     * Trạng thái trong mail luôn đọc từ DB, không nhận từ client, nên mail không thể sai lệch với đơn thật.
+     * Sai method trả 405, id sai trả 400, note sai trả 422, không có đơn trả 404,
+     * khách không còn tài khoản hoạt động trả 409, gửi SMTP lỗi trả 503.
+     *
+     * @param array $authPayload Payload JWT từ AdminMiddleware.
+     * @return void
+     */
+    public function adminNotify(array $authPayload = []): void
+    {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            response_json(['status' => 'error', 'message' => 'Phương thức không được hỗ trợ'], 405);
+        }
+        $this->requireAdmin($authPayload);
+        $orderId = $this->getOrderId();
+
+        // Body có thể rỗng (không có lời nhắn); nếu có thì phải là JSON object.
+        $rawBody = file_get_contents('php://input');
+        $input = trim((string) $rawBody) === '' ? [] : json_decode($rawBody, true);
+        $note = $input['note'] ?? '';
+        if (!is_array($input) || !is_string($note) || mb_strlen($note) > 500) {
+            response_json(['status' => 'error', 'message' => 'Lời nhắn không hợp lệ (tối đa 500 ký tự)'], 422);
+        }
+
+        $invoice = $this->order->getInvoice($orderId, 0, true);
+        if ($invoice === null) {
+            response_json(['status' => 'error', 'message' => 'Không tìm thấy đơn hàng'], 404);
+        }
+
+        // Email lấy từ tài khoản chủ đơn trong DB, không nhận từ client để Agent không gửi mail tới địa chỉ tùy ý.
+        $customer = (new User())->findProfileById((int) $invoice['order']['user_id']);
+        if (!$customer) {
+            response_json(['status' => 'error', 'message' => 'Khách hàng không còn tài khoản hoạt động để nhận mail'], 409);
+        }
+
+        try {
+            send_order_status_email($customer['email'], $invoice['order'], $invoice['items'], trim($note));
+        } catch (Throwable $exception) {
+            error_log('Order status email failed: ' . $exception->getMessage());
+            response_json(['status' => 'error', 'message' => 'Không thể gửi email. Vui lòng thử lại sau.'], 503);
+        }
+
+        response_json(['status' => 'success', 'message' => 'Đã gửi mail báo tình trạng đơn hàng']);
     }
 
     /**

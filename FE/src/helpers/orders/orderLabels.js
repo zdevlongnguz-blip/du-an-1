@@ -9,12 +9,16 @@ const ORDER_STATUS = {
   shipping: { label: 'Đang giao hàng', tone: 'shipping' },
   delivered: { label: 'Đã giao thành công', tone: 'success' },
   cancelled: { label: 'Đã hủy', tone: 'danger' },
+  // Khách đã nhận rồi trả lại cả đơn (khác với hủy: hủy là hàng chưa tới tay khách).
+  returned: { label: 'Đã trả hàng', tone: 'neutral' },
 }
 
 // Trạng thái thanh toán: khớp ENUM payment_status của BE.
 const PAYMENT_STATUS = {
   unpaid: { label: 'Chưa thanh toán', tone: 'neutral' },
   paid: { label: 'Đã thanh toán', tone: 'success' },
+  // Shop đã trả lại tiền cho khách (chỉ có ở đơn đã hủy hoặc đã trả hàng).
+  refunded: { label: 'Đã hoàn tiền', tone: 'neutral' },
 }
 
 // Phương thức thanh toán: khớp ENUM payment_method của BE.

@@ -554,17 +554,24 @@ class Order extends BaseModel
 
     /**
      * Cập nhật trạng thái đơn/thanh toán sau khi kiểm tra luồng chuyển hợp lệ.
+     * Luồng đơn: pending → confirmed → shipping → delivered. Hủy (cancelled) được khi chưa giao xong,
+     * kể cả lúc đang giao (giao thất bại, khách bom hàng). Đơn đã giao chỉ có thể thành returned (khách trả cả đơn).
+     * Thanh toán: unpaid → paid → refunded. refunded chỉ dùng cho đơn đã hủy hoặc đã trả hàng.
+     * Đơn hủy/trả hàng mà vẫn paid nghĩa là "chờ hoàn tiền"; hoàn xong admin chuyển sang refunded.
      *
-     * @param int $orderId ID đơn hàng.
-     * @param string $orderStatus Trạng thái đơn mới.
-     * @param string $paymentStatus Trạng thái thanh toán mới.
-     * @return string Kết quả: ok, not_found, invalid_transition hoặc awaiting_online_payment
-     *                (đơn SePay chưa trả tiền mà admin muốn xử lý tiếp).
+     * @param int       $orderId       ID đơn hàng.
+     * @param string    $orderStatus   Trạng thái đơn mới.
+     * @param string    $paymentStatus Trạng thái thanh toán mới.
+     * @param bool|null $restock       Chỉ dùng khi chuyển delivered → returned: true = nhập lại kho hàng trả về,
+     *                                 false = không nhập (hàng hỏng, đã mở). null = admin chưa chọn.
+     * @return string Kết quả: ok, not_found, invalid_transition, restock_required (trả hàng mà chưa chọn nhập kho)
+     *                hoặc awaiting_online_payment (đơn SePay chưa trả tiền mà admin muốn xử lý tiếp).
      */
     public function updateByAdmin(
         int $orderId = 0,
         string $orderStatus = 'pending',
-        string $paymentStatus = 'unpaid'
+        string $paymentStatus = 'unpaid',
+        ?bool $restock = null
     ): string {
         $this->pdo->beginTransaction();
         try {
@@ -581,19 +588,41 @@ class Order extends BaseModel
                 return 'not_found';
             }
 
+            // Trạng thái đơn được phép chuyển tới, tính từ trạng thái hiện tại (giữ nguyên cũng hợp lệ).
             $allowedNextStatuses = [
                 'pending' => ['pending', 'confirmed', 'cancelled'],
                 'confirmed' => ['confirmed', 'shipping', 'cancelled'],
-                'shipping' => ['shipping', 'delivered'],
-                'delivered' => ['delivered'],
+                // Đang giao mà khách không nhận (bom hàng) hoặc giao thất bại: hàng quay về shop nguyên vẹn nên được hủy.
+                'shipping' => ['shipping', 'delivered', 'cancelled'],
+                // Đã giao thì không gọi là "hủy" nữa mà là "trả hàng" (returned), để báo cáo không lẫn đơn hủy với đơn trả.
+                'delivered' => ['delivered', 'returned'],
                 'cancelled' => ['cancelled'],
+                'returned' => ['returned'],
             ];
+            // Trạng thái thanh toán được phép chuyển tới: tiền đã thu không thể thành "chưa thu",
+            // tiền đã hoàn không thể quay lại "đã thu".
+            $allowedNextPayments = [
+                'unpaid' => ['unpaid', 'paid'],
+                'paid' => ['paid', 'refunded'],
+                'refunded' => ['refunded'],
+            ];
+            $isClosed = in_array($orderStatus, ['cancelled', 'returned'], true);
             if (!in_array($orderStatus, $allowedNextStatuses[$current['order_status']] ?? [], true)
-                || !in_array($paymentStatus, ['unpaid', 'paid'], true)
-                || ($current['payment_status'] === 'paid' && $paymentStatus !== 'paid')
-                || ($orderStatus === 'cancelled' && $paymentStatus === 'paid')) {
+                || !in_array($paymentStatus, $allowedNextPayments[$current['payment_status']] ?? [], true)
+                // Chỉ hoàn tiền cho đơn đã đóng (hủy hoặc trả hàng); đơn còn đang xử lý thì không có gì để hoàn.
+                || ($paymentStatus === 'refunded' && !$isClosed)
+                // Đơn đã đóng mà chưa thu tiền thì không được ghi thành đã thu.
+                || ($isClosed && $current['payment_status'] === 'unpaid' && $paymentStatus === 'paid')) {
                 $this->pdo->rollBack();
                 return 'invalid_transition';
+            }
+
+            // Trả hàng: admin phải tự chọn có nhập lại kho hay không, vì hàng đã qua tay khách
+            // (sáp, dầu gội đã mở nắp) chưa chắc bán lại được. Không đoán thay để tránh kho ảo.
+            $isNewReturn = $current['order_status'] === 'delivered' && $orderStatus === 'returned';
+            if ($isNewReturn && $restock === null) {
+                $this->pdo->rollBack();
+                return 'restock_required';
             }
 
             // Đơn thanh toán online (SePay) chưa trả tiền thì chỉ được giữ pending hoặc hủy, không được xác nhận/giao.
@@ -607,8 +636,12 @@ class Order extends BaseModel
                 return 'awaiting_online_payment';
             }
 
+            // Hủy: hàng chưa tới tay khách nên luôn hoàn kho. Trả hàng: luôn trừ lượt bán, chỉ cộng kho khi admin chọn.
             if ($orderStatus === 'cancelled' && $current['order_status'] !== 'cancelled') {
                 $this->restoreStock($orderId);
+            }
+            if ($isNewReturn) {
+                $this->restoreStock($orderId, $restock === true);
             }
 
             $updateStatement = $this->pdo->prepare(
@@ -817,10 +850,12 @@ class Order extends BaseModel
      * Dòng đơn có variant_id/product_id NULL (biến thể hoặc sản phẩm đã bị xóa) thì bỏ qua
      * phần tương ứng vì không còn dòng nào để hoàn.
      *
-     * @param int $orderId ID đơn cần hoàn tồn kho.
+     * @param int  $orderId         ID đơn cần hoàn tồn kho.
+     * @param bool $restockVariants True = cộng lại tồn kho biến thể; false = chỉ trừ sales_count
+     *                              (trả hàng nhưng hàng không bán lại được).
      * @return void
      */
-    private function restoreStock(int $orderId = 0): void
+    private function restoreStock(int $orderId = 0, bool $restockVariants = true): void
     {
         // Sắp xếp theo variant_id để khóa theo thứ tự cố định, tránh deadlock giữa các giao dịch.
         $detailsStatement = $this->pdo->prepare(
@@ -842,7 +877,7 @@ class Order extends BaseModel
         );
         foreach ($details as $detail) {
             $quantity = (int) $detail['quantity'];
-            if ($detail['variant_id'] !== null) {
+            if ($restockVariants && $detail['variant_id'] !== null) {
                 $stockStatement->bindValue(':quantity', $quantity, PDO::PARAM_INT);
                 $stockStatement->bindValue(':variant_id', (int) $detail['variant_id'], PDO::PARAM_INT);
                 $stockStatement->execute();
