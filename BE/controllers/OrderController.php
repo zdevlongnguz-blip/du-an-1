@@ -698,6 +698,31 @@ class OrderController
     }
 
     /**
+     * Admin (hoặc dịch vụ ngoài dùng token admin) xem chi tiết một đơn bất kỳ.
+     * Query: id = ID đơn. Response cùng dạng api-order-invoice: { status, invoice: { order, items } }.
+     * Chỉ đọc dữ liệu: không chạy tự hủy đơn quá hạn như api-order-invoice, nên gọi nhiều lần cũng không đổi gì.
+     * Sai method trả 405, id sai trả 400, không có đơn trả 404.
+     *
+     * @param array $authPayload Payload JWT từ AdminMiddleware.
+     * @return void
+     */
+    public function adminDetail(array $authPayload = []): void
+    {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
+            response_json(['status' => 'error', 'message' => 'Phương thức không được hỗ trợ'], 405);
+        }
+        $this->requireAdmin($authPayload);
+
+        // Tham số true = admin, được xem đơn của mọi khách (userId 0 bị bỏ qua).
+        $invoice = $this->order->getInvoice($this->getOrderId(), 0, true);
+        if ($invoice === null) {
+            response_json(['status' => 'error', 'message' => 'Không tìm thấy đơn hàng'], 404);
+        }
+
+        response_json(['status' => 'success', 'invoice' => $invoice]);
+    }
+
+    /**
      * Admin (hoặc Agent nội bộ dùng token admin) gửi mail báo tình trạng đơn cho khách.
      * Query: id = ID đơn. Body JSON (không bắt buộc): note = lời nhắn thêm, tối đa 500 ký tự.
      * Trạng thái trong mail luôn đọc từ DB, không nhận từ client, nên mail không thể sai lệch với đơn thật.
