@@ -1,3 +1,4 @@
+<?php
 /**
  * AuthMiddleware
  *
@@ -10,7 +11,6 @@
  * 4. Nếu hợp lệ, cho request đi tiếp
  * 5. Nếu không hợp lệ, trả 401 JSON
  */
-<?php
 
 class AuthMiddleware
 {
