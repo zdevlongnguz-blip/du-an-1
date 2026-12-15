@@ -3,7 +3,7 @@
 // Gọi api-admin-orders (danh sách có phân trang) và api-admin-order-update (PUT, đổi trạng thái).
 // Số trang được ghi lên URL (?page=) để F5 hoặc gửi link vẫn giữ đúng trang.
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import api from '@/helpers/api/client'
 import { showToast } from '@/helpers/ui/toast'
 import { formatPrice } from '@/helpers/format/price'
@@ -177,9 +177,9 @@ onMounted(() => loadOrders())
       loading-text="Đang tải đơn hàng..."
       empty-text="Chưa có đơn hàng nào."
     >
-      <!-- Mã đơn + phương thức thanh toán -->
+      <!-- Mã đơn (bấm để xem chi tiết) + phương thức thanh toán -->
       <template #cell-id="{ row }">
-        <strong class="admin-order-id">#{{ row.id }}</strong>
+        <RouterLink class="admin-order-id" :to="{ name: 'admin-order-detail', params: { id: row.id } }">#{{ row.id }}</RouterLink>
         <small class="admin-sub">{{ paymentMethodLabel(row.payment_method) }}</small>
       </template>
 
@@ -223,9 +223,10 @@ onMounted(() => loadOrders())
         <span class="admin-date">{{ formatOrderDate(row.created_at) }}</span>
       </template>
 
-      <!-- Thao tác: Lưu (chỉ bật khi dòng có thay đổi), Hoàn tác (bỏ lựa chọn chưa lưu) -->
+      <!-- Thao tác: Lưu (chỉ bật khi dòng có thay đổi), Hoàn tác (bỏ lựa chọn chưa lưu), Xem (trang chi tiết đơn) -->
       <template #cell-actions="{ row }">
         <div class="admin-actions">
+          <RouterLink class="admin-link" :to="{ name: 'admin-order-detail', params: { id: row.id } }">Xem</RouterLink>
           <button
             type="button"
             class="admin-btn admin-btn--primary"
@@ -272,6 +273,16 @@ onMounted(() => loadOrders())
 .admin-name {
   display: block;
   color: #131e2a;
+}
+
+a.admin-order-id {
+  font-weight: 700;
+  text-decoration: none;
+}
+
+a.admin-order-id:hover {
+  color: #9e7432;
+  text-decoration: underline;
 }
 
 .admin-sub {

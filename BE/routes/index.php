@@ -318,12 +318,6 @@ switch ($action) {
         (new OrderController)->adminDetail($authPayload);
         break;
 
-    // Trang HTML chi tiết đơn để app ngoài chụp màn hình gửi Telegram (GET, cần admin; trả HTML, không phải JSON).
-    case 'admin-order-snapshot':
-        $authPayload = (new AdminMiddleware())->requireAdmin();
-        (new OrderController)->adminSnapshot($authPayload);
-        break;
-
     // API admin gửi mail báo tình trạng đơn cho khách (POST, cần admin); Agent nội bộ gọi bằng token admin.
     case 'api-admin-order-notify':
         $authPayload = (new AdminMiddleware())->requireAdmin();

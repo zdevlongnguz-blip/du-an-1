@@ -739,43 +739,6 @@ class OrderController
     }
 
     /**
-     * Trang HTML chi tiết một đơn, thiết kế để app ngoài chụp màn hình gửi qua Telegram khi kiểm đơn.
-     * Query: id = ID đơn. Cần header Authorization: Bearer <JWT admin> (router gọi AdminMiddleware).
-     * Trả HTML thay vì JSON nên không đặt tên api-...; lỗi vẫn trả JSON như các API khác để app đọc được mã lỗi.
-     * Chỉ đọc dữ liệu, không chạy tự hủy đơn quá hạn.
-     * Sai method trả 405, id sai trả 400, không có đơn trả 404.
-     *
-     * @param array $authPayload Payload JWT từ AdminMiddleware.
-     * @return void
-     */
-    public function adminSnapshot(array $authPayload = []): void
-    {
-        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
-            response_json(['status' => 'error', 'message' => 'Phương thức không được hỗ trợ'], 405);
-        }
-        $this->requireAdmin($authPayload);
-
-        $invoice = $this->order->getInvoice($this->getOrderId(), 0, true);
-        if ($invoice === null) {
-            response_json(['status' => 'error', 'message' => 'Không tìm thấy đơn hàng'], 404);
-        }
-
-        // Biến $order, $items được file view dùng trực tiếp sau lệnh require.
-        $order = $invoice['order'];
-        $items = $invoice['items'];
-        // Xóa mọi chữ đã lỡ in ra trước đó (ví dụ comment nằm ngoài thẻ <?php của file khác),
-        // giống cách response_json làm, để trang HTML không bị dính chữ thừa ở đầu.
-        if (ob_get_level()) {
-            ob_clean();
-        }
-        header('Content-Type: text/html; charset=UTF-8');
-        // Trang có thông tin cá nhân của khách: không cho trình duyệt/proxy lưu bản sao.
-        header('Cache-Control: no-store, private');
-        require PATH_VIEW . 'admin/order_snapshot.php';
-        exit;
-    }
-
-    /**
      * Admin (hoặc Agent nội bộ dùng token admin) gửi mail báo tình trạng đơn cho khách.
      * Query: id = ID đơn. Body JSON (không bắt buộc): note = lời nhắn thêm, tối đa 500 ký tự.
      * Trạng thái trong mail luôn đọc từ DB, không nhận từ client, nên mail không thể sai lệch với đơn thật.
